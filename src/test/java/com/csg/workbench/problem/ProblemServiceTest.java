@@ -17,8 +17,10 @@ import com.csg.workbench.account.AccountMapper;
 import com.csg.workbench.device.DeviceService;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -221,6 +223,65 @@ class ProblemServiceTest {
         assertEquals(Integer.valueOf(6), body.get("total"));
         verify(mapper).boardPage(isNull(), eq("all"), isNull(), isNull(), isNull(), eq("fieldPending"),
             isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(21));
+    }
+
+    @Test
+    void boardReturnsThreePartCursorAndDevicePendingSummary() {
+        Map<String, Object> first = new LinkedHashMap<String, Object>();
+        first.put("id", ID);
+        first.put("slaDueAt", "2026-11-30 10:00:00");
+        first.put("updatedAt", "2026-11-29 12:00:00");
+        Map<String, Object> second = new LinkedHashMap<String, Object>();
+        second.put("id", "22222222-2222-2222-2222-222222222222");
+        second.put("updatedAt", "2026-11-29 11:00:00");
+        when(mapper.boardPage(isNull(), eq("all"), isNull(), isNull(), isNull(), isNull(),
+            isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(2)))
+            .thenReturn(Arrays.asList(first, second));
+        when(mapper.boardCount(isNull(), eq("all"), isNull(), isNull(), isNull(), isNull(), isNull(), isNull()))
+            .thenReturn(2);
+        when(mapper.categories()).thenReturn(Collections.<String>emptyList());
+        Map<String, Object> counts = new LinkedHashMap<String, Object>();
+        counts.put("total", Integer.valueOf(2));
+        counts.put("devicePendingCount", Integer.valueOf(3));
+        when(mapper.boardSummary()).thenReturn(counts);
+        when(mapper.dueCount(any(), eq(0), eq("operator.1"))).thenReturn(0);
+        when(mapper.dueCount(any(), eq(1), eq("operator.1"))).thenReturn(0);
+        when(mapper.mineCount("operator.1")).thenReturn(0);
+
+        Map<String, Object> body = service.board(null, "all", null, null, null, null, 1, null);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> summary = (Map<String, Object>) body.get("summary");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> states = (Map<String, Object>) summary.get("states");
+
+        assertEquals(1, items.size());
+        assertEquals("2026-11-30T10:00:00|2026-11-29T12:00:00|" + ID, body.get("nextCursor"));
+        assertEquals(Integer.valueOf(3), states.get("device_pending"));
+    }
+
+    @Test
+    void boardForcesEngineerToOwnTickets() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            "engineer.1", "unused", AuthorityUtils.createAuthorityList("ROLE_ENGINEER")));
+        when(mapper.boardPage(isNull(), eq("user"), eq("engineer.1"), isNull(), isNull(), isNull(),
+            isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(21)))
+            .thenReturn(Collections.<Map<String, Object>>emptyList());
+        when(mapper.boardCount(isNull(), eq("user"), eq("engineer.1"), isNull(), isNull(), isNull(), isNull(), isNull()))
+            .thenReturn(0);
+        when(mapper.categories()).thenReturn(Collections.<String>emptyList());
+        when(mapper.boardSummary()).thenReturn(Collections.<String, Object>emptyMap());
+        when(mapper.dueCount(any(), eq(0), eq("engineer.1"))).thenReturn(0);
+        when(mapper.dueCount(any(), eq(1), eq("engineer.1"))).thenReturn(0);
+        when(mapper.mineCount("engineer.1")).thenReturn(0);
+
+        service.board(null, "operator.1", null, null, null, null, 20, null);
+
+        verify(mapper).boardPage(isNull(), eq("user"), eq("engineer.1"), isNull(), isNull(), isNull(),
+            isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(21));
+        verify(mapper).boardCount(isNull(), eq("user"), eq("engineer.1"), isNull(), isNull(), isNull(),
+            isNull(), isNull());
     }
 
     @Test

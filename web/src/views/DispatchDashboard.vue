@@ -593,7 +593,7 @@ function handleForceDistribute() {
 .owner-cell { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .avatar-dot { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 600; }
 .avatar-dot.teal { background: var(--avatar-1-bg, #e8f6f4); color: var(--avatar-1-fg, #0f766e); }
-.avatar-dot.blue { background: var(--avatar-2-bg, #edf1f5); color: var(--avatar-2-fg, #45607a); }
+.avatar-dot.blue { background: var(--avatar-2-bg, #eef2f2); color: var(--avatar-2-fg, #475555); }
 .avatar-dot.purple { background: var(--avatar-3-bg, #f5f1e8); color: var(--avatar-3-fg, #7a5c2e); }
 .avatar-dot.pink { background: var(--avatar-4-bg, #eef3ec); color: var(--avatar-4-fg, #4c6b45); }
 .owner-name { min-width: 0; overflow: hidden; color: var(--text-primary, #152020); font-size: 13px; text-overflow: ellipsis; }

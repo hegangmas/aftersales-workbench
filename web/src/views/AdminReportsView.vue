@@ -37,10 +37,20 @@
       </div>
     </div>
     <p v-else class="empty-row">正在加载月度指标…</p>
+    <div v-if="monthlyReport && monthlyReport.channelBreakdown?.length" class="inset" style="margin-top:12px;">
+      <div class="field-label" style="margin-bottom:8px;">渠道分布</div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;">
+        <span v-for="item in monthlyReport.channelBreakdown" :key="item.channel" class="mini-tag neutral">
+          {{ channelLabel(item.channel) || item.channel }}：{{ item.count }} 单
+        </span>
+      </div>
+    </div>
   </section>
 </template>
 
 <script setup>
+import { channelLabel } from '../status'
+
 defineProps({
   monthlyReport: { type: Object, default: null }
 })

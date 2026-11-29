@@ -437,23 +437,23 @@ function onSubmitPending() {
 .source-pill {
   padding: 10px 14px;
   border-radius: var(--radius-lg, 10px);
-  border: 1px solid var(--border-default, #e2e7e7);
-  background: var(--bg-surface, #ffffff);
+  border: 0;
+  background: var(--bg-subtle, #f4f6f6);
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
 .source-pill.ok {
-  background: var(--bg-surface, #ffffff);
-  border-color: var(--border-default, #e2e7e7);
+  background: var(--bg-subtle, #f4f6f6);
+  border: 0;
   box-shadow: inset 3px 0 0 var(--success-solid, #1f8f5c);
   color: var(--success-fg, #18794e);
 }
 
 .source-pill.degraded {
-  background: var(--danger-bg, #fdeeec);
-  border-color: var(--danger-border, #f4c5c0);
+  background: #fef3c7;
+  border: 0;
   box-shadow: inset 3px 0 0 var(--danger-solid, #c0362c);
   color: var(--danger-fg, #c0362c);
 }

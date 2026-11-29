@@ -119,6 +119,8 @@ const filteredGroups = computed(() => {
 .tree-card {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .search-box {
@@ -186,10 +188,11 @@ const filteredGroups = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  box-sizing: border-box;
+  gap: 4px;
   width: 100%;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
@@ -237,7 +240,8 @@ const filteredGroups = computed(() => {
 }
 
 .tree-count {
-  min-width: 28px;
+  min-width: auto;
+  white-space: nowrap;
   text-align: right;
   font-size: var(--fs-caption);
   color: var(--text-tertiary);

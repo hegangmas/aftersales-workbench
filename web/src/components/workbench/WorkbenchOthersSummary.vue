@@ -1,7 +1,7 @@
 <template>
   <div v-if="summary" class="others-progress">
     <div class="others-progress-bar">
-      <span>他人处理记录 · 处理人 <strong>{{ summary.previousOwner }}</strong></span>
+      <span>前序流转记录 · 上一处理人 <strong>{{ summary.previousOwner }}</strong></span>
       <span class="d-sep"></span>
       <span>最后节点 <strong>{{ nodeLabel(summary.lastNode) }}</strong></span>
       <template v-if="summary.conclusion">

@@ -5,7 +5,8 @@
       <button class="btn secondary" type="button" @click="$emit('refresh')">刷新</button>
     </div>
     <p class="muted">本地模拟客户与项目主档（外部安装系统接入后自动同步）。</p>
-    <table v-if="customers.length" class="tickets" style="margin-top:12px;">
+    <div v-if="customers.length" class="table-scroll" style="margin-top:12px;">
+      <table class="tickets">
       <thead>
         <tr><th>客户ID</th><th>客户名称</th><th>联系人</th><th>电话</th><th>项目编号</th><th>项目名称</th><th>类型/SLA</th></tr>
       </thead>
@@ -21,6 +22,7 @@
         </tr>
       </tbody>
     </table>
+    </div>
     <p v-else class="empty-row">暂无客户与项目主档记录</p>
   </section>
 </template>

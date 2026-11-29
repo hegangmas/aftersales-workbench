@@ -1275,7 +1275,7 @@ form.settled .secret:has(input:user-invalid) + .error-msg { display: none; }
 
 .ws-cols {
   display: grid;
-  grid-template-columns: minmax(276px, 0.96fr) minmax(350px, 1.24fr) minmax(276px, 0.96fr);
+  grid-template-columns: minmax(248px, 0.96fr) minmax(320px, 1.24fr) minmax(248px, 0.96fr);
   gap: 14px;
   align-items: start;
 }
@@ -1408,7 +1408,7 @@ form.settled .secret:has(input:user-invalid) + .error-msg { display: none; }
 
 .denied-panel { max-width: 520px; margin: 40px auto; text-align: center; display: grid; gap: 12px; justify-items: center; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1360px) {
   .ws-cols { grid-template-columns: 1fr 1fr; }
   .ws-cols > aside { grid-column: 1 / -1; }
 }

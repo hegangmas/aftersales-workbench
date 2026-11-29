@@ -188,6 +188,5 @@ function isCustomerSource(source) {
 
 function onAddEvidence(form) {
   emit('add-evidence', form)
-  modalOpen.value = false
 }
 </script>

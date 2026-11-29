@@ -215,6 +215,10 @@ public class ProblemService {
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "负责人筛选无效");
         }
+        if ("engineer".equals(currentRole())) {
+            ownerMode = "user";
+            ownerValue = actor();
+        }
         String categoryFilter = blankToNull(category);
         if (categoryFilter != null && (categoryFilter.length() > 80 || categoryFilter.indexOf('%') >= 0)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "故障分类无效");
@@ -253,7 +257,7 @@ public class ProblemService {
         List<Map<String, Object>> rows = mapper.boardPage(stateFilter, ownerMode, ownerValue, categoryFilter,
             kindFilter, bucketFilter, like, number, cursorAt, cursorId, cursorPaged ? Boolean.TRUE : null, cursorSla, size + 1);
         Map<String, Object> body = page(rows, size, "updatedAt", "id");
-        if (Boolean.TRUE.equals(body.get("hasMore")) && rows.size() > size) {
+        if (rows.size() > size) {
             Map<String, Object> last = rows.get(size - 1);
             Object lastSla = last.get("slaDueAt");
             String slaKey = lastSla == null ? "-" : String.valueOf(lastSla).replace(' ', 'T');
@@ -296,6 +300,7 @@ public class ProblemService {
         states.put("pending_accept", Integer.valueOf(countOf(counts, "pendingAcceptCount")));
         states.put("closed", Integer.valueOf(countOf(counts, "closedCount")));
         states.put("cancelled", Integer.valueOf(countOf(counts, "cancelledCount")));
+        states.put("device_pending", Integer.valueOf(countOf(counts, "devicePendingCount")));
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         String actor = actor();
         Map<String, Object> summary = new LinkedHashMap<String, Object>();

@@ -785,7 +785,7 @@ function slaLabel(minutes) {
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--border-subtle, #edf0f0);
+  border: 0;
   border-radius: var(--radius-md, 8px);
   background: var(--bg-surface, #ffffff);
   text-align: left;

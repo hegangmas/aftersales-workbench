@@ -149,7 +149,7 @@ defineEmits(['cycle-duty', 'force-distribute'])
   font-weight: 600;
 }
 .agent-avatar.teal { background: var(--avatar-1-bg, #e8f6f4); color: var(--avatar-1-fg, #0f766e); }
-.agent-avatar.blue { background: var(--avatar-2-bg, #edf1f5); color: var(--avatar-2-fg, #45607a); }
+.agent-avatar.blue { background: var(--avatar-2-bg, #eef2f2); color: var(--avatar-2-fg, #475555); }
 .agent-avatar.purple { background: var(--avatar-3-bg, #f5f1e8); color: var(--avatar-3-fg, #7a5c2e); }
 .agent-avatar.pink { background: var(--avatar-4-bg, #eef3ec); color: var(--avatar-4-fg, #4c6b45); }
 

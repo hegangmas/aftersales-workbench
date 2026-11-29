@@ -54,7 +54,7 @@ export function isUnowned(item) {
 
 export function displayStatus(item) {
   if (!item) return { id: '', label: '', tone: 'closed' }
-  if (isUnowned(item) && item.state !== 'resolved') {
+  if (isUnowned(item) && !['resolved', 'closed', 'cancelled'].includes(item.state)) {
     return {
       id: 'unclaimed',
       label: statusContract.buckets.virtualLabels.unclaimed,
@@ -87,7 +87,7 @@ export function rowAction(item) {
   if (status.id === 'fieldPending') return { id: 'field', label: '关联现场单' }
   if (status.id === 'fieldActive') return { id: 'receipt', label: '记录回执' }
   if (status.id === 'verify') return { id: 'callback', label: '回访确认' }
-  if (status.id === 'resolved' || status.id === 'answered' || status.id === 'referred') return { id: 'view', label: '查看' }
+  if (['resolved', 'closed', 'cancelled', 'answered', 'referred'].includes(status.id)) return { id: 'view', label: '查看' }
   return { id: 'note', label: '跟进' }
 }
 
@@ -246,7 +246,7 @@ export function buildEightStepProgress(problem) {
     { key: 'followup', label: '电话跟进', time: shortTime(followupAct?.createdAt) },
     { key: 'onsite', label: '上门处置', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.arrivedAt || dispatchAct?.createdAt), skipped: isRemoteFastClose },
     { key: 'callback', label: '回传', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.completedAt || callbackAct?.createdAt), skipped: isRemoteFastClose },
-    { key: 'accept_check', label: '验收', time: shortTime(state === 'closed' ? closeAct?.createdAt : callbackAct?.createdAt) },
+    { key: 'accept_check', label: '验收', time: shortTime((state === 'closed' || state === 'resolved') ? closeAct?.createdAt : null) },
     { key: 'closed', label: '闭环', time: shortTime(closeAct?.createdAt) }
   ].map((step, idx) => {
     const completedTerminal = state === 'closed' || state === 'resolved'

@@ -5,6 +5,7 @@ import {
   assessProblem,
   assignProblemV11,
   bindProblemDevice,
+  cancelProblemV11,
   dispatchProblemV11,
   escalateProblem,
   finishCallback,
@@ -76,6 +77,10 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
     return runOnCurrent((id, version) => acceptProblemV11(id, { ...form, expectedVersion: version }))
   }
 
+  function cancelV11(reason) {
+    return runOnCurrent((id, version) => cancelProblemV11(id, reason, version))
+  }
+
   function reopenV11(reason) {
     return run(async () => {
       const created = await reopenProblemV11(problem.value.id, reason)
@@ -93,11 +98,13 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
 
   function handoff() {
     return runOnCurrent(
-      (id, version) => handoffProblem(id, {
-        target: draft.handoffTarget,
-        reason: draft.handoffReason,
-        expectedVersion: version
-      }),
+      (id, version) => (!problem.value.owner || problem.value.owner === 'early')
+        ? assignProblemV11(id, draft.handoffTarget, version)
+        : handoffProblem(id, {
+          target: draft.handoffTarget,
+          reason: draft.handoffReason,
+          expectedVersion: version
+        }),
       () => { draft.handoffReason = '' }
     )
   }
@@ -174,6 +181,7 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
     dispatchV11,
     lzCallbackV11,
     acceptV11,
+    cancelV11,
     reopenV11,
     updateFields,
     saveNote,

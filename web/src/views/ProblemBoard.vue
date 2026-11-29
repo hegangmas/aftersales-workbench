@@ -50,7 +50,7 @@
         <path d="M16 20h16M16 26h10M16 32h12" />
       </svg>
       <p class="empty-state__title">没有符合条件的问题单</p>
-      <p class="empty-state__desc">尝试调整状态筛选、清空搜索词，或前往「设备」页查桩新建工单</p>
+      <p class="empty-state__desc">{{ readonly ? '尝试调整状态筛选或清空搜索词' : '尝试调整状态筛选、清空搜索词，或前往「设备」页查桩新建工单' }}</p>
     </div>
     <div v-else class="table-scroll">
       <table class="tickets table--2line">
@@ -64,7 +64,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" :class="{ pool: unowned(item) && item.state !== 'resolved', 'is-urgent': unowned(item) && item.state !== 'resolved' }">
+          <tr v-for="item in items" :key="item.id" :class="{ pool: unowned(item) && !['resolved', 'closed', 'cancelled'].includes(item.state), 'is-urgent': unowned(item) && !['resolved', 'closed', 'cancelled'].includes(item.state) }">
             <td class="col-id"><button type="button" class="order-link mono" @click="$emit('open', item.id)">{{ number(item) }}</button></td>
             <td>
               <div class="title-line cell-main">
@@ -98,7 +98,7 @@
       </table>
     </div>
     <div v-if="items.length" class="cards">
-      <article v-for="item in items" :key="'card-' + item.id" class="ticket-card" :class="{ pool: unowned(item) && item.state !== 'resolved' }">
+      <article v-for="item in items" :key="'card-' + item.id" class="ticket-card" :class="{ pool: unowned(item) && !['resolved', 'closed', 'cancelled'].includes(item.state) }">
         <div class="ticket-top">
           <button type="button" class="order-link" @click="$emit('open', item.id)">{{ number(item) }}</button>
           <span class="status" :class="status(item).tone"><i></i>{{ status(item).label }}</span>

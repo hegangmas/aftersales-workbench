@@ -3,9 +3,10 @@
   <section v-if="!isTerminal" class="panel ws-sticky-actions">
     <div class="ws-action-row">
       <button type="button" class="btn primary" :disabled="busy || !canProcess" @click="toggleTool('note')">保存跟进</button>
-      <button v-if="canAssignOthers" type="button" class="btn soft" :disabled="busy || !canProcess" @click="toggleTool('assign')">转派处理</button>
+      <button v-if="canAssignOthers" type="button" class="btn soft" :disabled="busy || (!canProcess && !unowned)" @click="toggleTool('assign')">{{ unowned ? '指派处理' : '转派处理' }}</button>
       <button v-if="canDispatch" type="button" class="btn soft" :disabled="busy || problem.devicePending" @click="$emit('open-dispatch')">去派单（乐装）</button>
       <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('remote')">挂起 / 快通道</button>
+      <button v-if="canCancel" type="button" class="btn secondary" :disabled="busy" @click="toggleTool('cancel')">取消工单</button>
     </div>
 
     <div v-if="activeTool" class="ws-tool-drawer">
@@ -23,7 +24,13 @@
         </select>
         <label class="field-label" for="handoff-reason">转派说明</label>
         <textarea id="handoff-reason" :value="draft.handoffReason" class="text-area" maxlength="500" @input="updateDraft('handoffReason', $event.target.value)"></textarea>
-        <button class="btn primary btn-sm" type="submit" :disabled="busy || !draft.handoffTarget || !String(draft.handoffReason || '').trim()">确认转派</button>
+        <button class="btn primary btn-sm" type="submit" :disabled="busy || !draft.handoffTarget || (!unowned && !String(draft.handoffReason || '').trim())">确认转派</button>
+      </form>
+
+      <form v-else-if="activeTool === 'cancel'" class="stack-form" @submit.prevent="submitCancel">
+        <label class="field-label" for="cancel-reason">取消原因</label>
+        <textarea id="cancel-reason" v-model="cancelReason" class="text-area" maxlength="500" placeholder="请填写取消原因（必填）" required></textarea>
+        <button class="btn primary btn-sm" type="submit" :disabled="busy || !cancelReason.trim()">确认取消</button>
       </form>
 
       <div v-else-if="activeTool === 'remote'">
@@ -60,7 +67,7 @@
   </section>
 
   <!-- 待验收状态专属验收闭环卡 -->
-  <section v-if="problem.state === 'pending_accept' && canProcess" class="panel accept-card">
+  <section v-if="problem.state === 'pending_accept' && canAccept" class="panel accept-card">
     <h3>待验收闭环</h3>
     <p class="muted">换装/换件工单须完成旧件编号登记后方可闭环。</p>
     <div v-if="missingRequiredLabels.length && !exemptChecked" class="gap-note" style="margin-bottom:8px;">
@@ -87,12 +94,12 @@
       <input id="accept-note" v-model="acceptNote" class="text-input" placeholder="核对完工回传与旧件后确认闭环" required>
       <div class="quick-bar" style="margin-top:6px;padding-top:0;border:0;">
         <button class="btn primary" type="submit" :disabled="busy || closeBlocked">验收通过并闭环</button>
-        <button class="btn secondary" type="button" :disabled="busy" @click="submitAccept(false)">驳回至处理中</button>
+        <button class="btn secondary" type="button" :disabled="busy || !acceptNote.trim()" @click="submitAccept(false)">驳回至处理中</button>
       </div>
     </form>
   </section>
 
-  <section v-if="isTerminal" class="panel">
+  <section v-if="['closed', 'resolved'].includes(problem.state)" class="panel">
     <form class="inline-bind" @submit.prevent="submitReopen">
       <input v-model="reopenReason" class="text-input" placeholder="已闭环终态 · 如复发请填写重开原因生成二次来电单" required>
       <button class="btn secondary" type="submit" :disabled="busy || !reopenReason.trim()">重开新单</button>
@@ -118,19 +125,28 @@ const props = defineProps({
   canDispatch: Boolean,
   canAssignOthers: Boolean,
   canExempt: Boolean,
+  canAccept: Boolean,
+  unowned: Boolean,
   isTerminal: Boolean
 })
 
 const emit = defineEmits([
   'update:activeTool', 'open-dispatch', 'save-note', 'handoff',
-  'suspend', 'quick-close', 'escalate', 'accept-v11', 'reopen-v11'
+  'suspend', 'quick-close', 'escalate', 'accept-v11', 'reopen-v11', 'cancel-v11'
 ])
+
+function prefillOldPartNo() {
+  return props.problem?.oldPartNo || (props.problem?.fieldOrders && props.problem.fieldOrders[0]?.oldPartNo) || ''
+}
 
 const exemptChecked = ref(false)
 const exemptReason = ref('')
-const oldPartNo = ref('')
+const oldPartNo = ref(prefillOldPartNo())
 const acceptNote = ref('')
 const reopenReason = ref('')
+const cancelReason = ref('')
+
+const canCancel = computed(() => ['pending_assign', 'suspended'].includes(props.problem.state) && (props.canAssignOthers || props.canProcess))
 
 const closeBlocked = computed(() => {
   if (!props.missingRequiredLabels.length) return false
@@ -138,9 +154,18 @@ const closeBlocked = computed(() => {
   return true
 })
 
-watch(() => props.problem.id, () => {
+watch(() => [props.problem.id, props.problem.state], () => {
   exemptChecked.value = false
   exemptReason.value = ''
+  acceptNote.value = ''
+  oldPartNo.value = prefillOldPartNo()
+  cancelReason.value = ''
+})
+
+watch(() => [props.problem.oldPartNo, props.problem.fieldOrders?.[0]?.oldPartNo], () => {
+  if (!oldPartNo.value) {
+    oldPartNo.value = prefillOldPartNo()
+  }
 })
 
 function toggleTool(tool) {
@@ -170,5 +195,10 @@ function submitAccept(approved) {
 function submitReopen() {
   emit('reopen-v11', reopenReason.value.trim())
   reopenReason.value = ''
+}
+
+function submitCancel() {
+  emit('cancel-v11', cancelReason.value.trim())
+  cancelReason.value = ''
 }
 </script>

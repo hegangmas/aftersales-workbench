@@ -54,5 +54,14 @@ describe('status.js V1.2 business rules', () => {
     })
     expect(suspended.anomaly).toBe('已挂起 · 待传证据')
     expect(suspended.steps[2].status).toBe('paused')
+
+    const callbackAcceptedOnly = buildEightStepProgress({
+      state: 'pending_callback',
+      createdAt: '2026-11-29T10:00:00',
+      acceptedAt: '2026-11-29T10:05:00',
+      fieldOrders: [{ state: 'accepted', acceptedAt: '2026-11-29T10:10:00' }],
+      activities: [{ action: 'lezhuang_callback', createdAt: '2026-11-29T10:10:00' }]
+    })
+    expect(callbackAcceptedOnly.steps[6].time).toBe('—')
   })
 })

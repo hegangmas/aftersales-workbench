@@ -104,7 +104,7 @@ public interface ProblemMapper {
                    @Param("like") String like, @Param("number") Long number);
 
     @Select("SELECT COUNT(*) AS total, "
-        + "COALESCE(SUM(p.state <> 'resolved' AND (p.owner = 'early' OR p.owner = '')), 0) AS unclaimed, "
+        + "COALESCE(SUM(p.state NOT IN ('resolved', 'closed', 'cancelled') AND (p.owner = 'early' OR p.owner = '')), 0) AS unclaimed, "
         + "COALESCE(SUM(p.state = 'open' AND p.owner <> 'early' AND p.owner <> ''), 0) AS openCount, "
         + "COALESCE(SUM(p.state = 'triage' AND p.owner <> 'early' AND p.owner <> ''), 0) AS triageCount, "
         + "COALESCE(SUM(p.state = 'waiting' AND p.owner <> 'early' AND p.owner <> ''), 0) AS waitingCount, "
@@ -132,7 +132,7 @@ public interface ProblemMapper {
         + "AND (#{mine} = 0 OR f.owner = #{actor} OR p.owner = #{actor})")
     int dueCount(@Param("now") LocalDateTime now, @Param("mine") int mine, @Param("actor") String actor);
 
-    @Select("SELECT COUNT(*) FROM problem WHERE owner = #{actor} AND state <> 'resolved' AND owner <> 'early'")
+    @Select("SELECT COUNT(*) FROM problem WHERE owner = #{actor} AND state NOT IN ('resolved', 'closed', 'cancelled') AND owner <> 'early'")
     int mineCount(@Param("actor") String actor);
 
     @Select("SELECT DISTINCT category FROM problem ORDER BY category")

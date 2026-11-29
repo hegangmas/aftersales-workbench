@@ -46,7 +46,7 @@ public class BoardQueries {
         }
         appendBucket(sql, params);
         if (present(params, "like")) {
-            sql.append(" AND (p.title LIKE #{like} ESCAPE '\\\\' OR p.device LIKE #{like} ESCAPE '\\\\'");
+            sql.append(" AND (p.title LIKE #{like} ESCAPE '\\\\' OR p.device LIKE #{like} ESCAPE '\\\\' OR p.ticket_no LIKE #{like} ESCAPE '\\\\'");
             if (present(params, "number")) {
                 sql.append(" OR p.display_number = #{number}");
             }
@@ -79,7 +79,7 @@ public class BoardQueries {
         }
         String bucket = String.valueOf(params.get("bucket"));
         if ("unclaimed".equals(bucket)) {
-            sql.append(" AND p.state <> 'resolved' AND (p.owner = 'early' OR p.owner = '')");
+            sql.append(" AND p.state NOT IN ('resolved', 'closed', 'cancelled') AND (p.owner = 'early' OR p.owner = '')");
         } else if ("open".equals(bucket)) {
             sql.append(" AND p.state = 'open' AND p.owner <> 'early' AND p.owner <> ''");
         } else if ("triage".equals(bucket)) {

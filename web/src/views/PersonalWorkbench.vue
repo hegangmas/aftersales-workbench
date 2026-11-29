@@ -15,7 +15,7 @@
   <article v-else class="wb-page">
     <div v-if="problem.devicePending" class="dup-alert" style="margin-bottom:12px;">
       <strong>设备信息待补（未补齐前禁止派单、禁止换装）</strong>
-      <form v-if="canProcess" class="inline-bind" @submit.prevent="submitBind">
+      <form v-if="!isTerminal && (canProcess || (!isEngineer && !['provider', 'oem'].includes(role)))" class="inline-bind" @submit.prevent="submitBind">
         <input v-model="bindSn" class="text-input" placeholder="输入已核实的桩SN（如 SIM-AC-001）" required>
         <button class="btn primary btn-sm" type="submit" :disabled="busy || !bindSn.trim()">补齐设备档案</button>
       </form>
@@ -28,6 +28,7 @@
     <header class="ws-head">
       <h2>受理工作台</h2>
       <span class="tk-no mono">{{ number }}</span>
+      <span class="status" :class="currentStatus.tone"><i></i>{{ currentStatus.label }}</span>
       <span class="mini-tag" :class="ticketKindTone">{{ kindText }}</span>
       <button
         v-if="problem.originTicketNo"
@@ -90,15 +91,15 @@
               </template>
             </dd>
             <dt>程序版本</dt>
-            <dd :class="{ muted: !device?.firmwareVersion }">
-              {{ device?.firmwareVersion || ('上次同步失败 · ' + (device?.observedAt || '待查询')) }}
+            <dd :class="{ muted: deviceLoading || !device?.firmwareVersion }">
+              {{ deviceLoading ? '加载中…' : (device?.firmwareVersion || ('上次同步失败 · ' + (device?.observedAt || '待查询'))) }}
             </dd>
             <dt>SIM 到期</dt>
-            <dd :class="{ muted: !device?.simExpiresAt }">{{ device?.simExpiresAt || '自动获取失败 · 待查询' }}</dd>
+            <dd :class="{ muted: deviceLoading || !device?.simExpiresAt }">{{ deviceLoading ? '加载中…' : (device?.simExpiresAt || '自动获取失败 · 待查询') }}</dd>
             <dt>在线状态</dt>
-            <dd :class="{ muted: !device?.onlineStatus }">
-              {{ device?.onlineStatus || '待查询' }}
-              <span v-if="device?.realtimeTelemetry" class="muted">· {{ device.realtimeTelemetry }}</span>
+            <dd :class="{ muted: deviceLoading || !device?.onlineStatus }">
+              {{ deviceLoading ? '加载中…' : (device?.onlineStatus || '待查询') }}
+              <span v-if="!deviceLoading && device?.realtimeTelemetry" class="muted">· {{ device.realtimeTelemetry }}</span>
             </dd>
           </dl>
           <p v-if="deviceError" class="muted" style="margin-top:8px;">{{ deviceError }}</p>
@@ -266,6 +267,8 @@
           :can-dispatch="canDispatch"
           :can-assign-others="canAssignOthers"
           :can-exempt="canExempt"
+          :can-accept="canAccept"
+          :unowned="unowned"
           :is-terminal="isTerminal"
           @open-dispatch="dispatchMode = true"
           @save-note="$emit('save-note')"
@@ -275,6 +278,7 @@
           @escalate="$emit('escalate', $event)"
           @accept-v11="$emit('accept-v11', $event)"
           @reopen-v11="$emit('reopen-v11', $event)"
+          @cancel-v11="$emit('cancel-v11', $event)"
         />
       </div>
 
@@ -302,7 +306,7 @@ import WorkbenchTimeBar from '../components/workbench/WorkbenchTimeBar.vue'
 import { findProblems, lookupDevice, updateProfileField } from '../api/workbench'
 import {
   SOP_CATEGORIES, URGENCY_OPTIONS, buildEightStepProgress, dateLabel,
-  evidenceTypeLabel, initial, isUnowned, orderNumber, slaPresentation,
+  displayStatus, evidenceTypeLabel, initial, isUnowned, orderNumber, slaPresentation,
   ticketKindLabel, urgencyPresentation
 } from '../status'
 
@@ -325,7 +329,7 @@ const emit = defineEmits([
   'back', 'open', 'claim', 'save-note', 'save-schedule', 'begin-callback', 'save-outcome',
   'handoff', 'withdraw', 'link', 'field-result', 'suspend', 'quick-close', 'escalate',
   'add-evidence', 'assess', 'go-device', 'go-knowledge', 'update-fields',
-  'bind-device', 'assign-v11', 'dispatch-v11', 'lz-callback', 'accept-v11', 'reopen-v11'
+  'bind-device', 'assign-v11', 'dispatch-v11', 'lz-callback', 'accept-v11', 'reopen-v11', 'cancel-v11'
 ])
 
 const dispatchMode = ref(false)
@@ -347,9 +351,11 @@ const canEditDevice = computed(() => perms.value.includes('action.device-edit'))
 const canDispatch = computed(() => perms.value.includes('action.dispatch'))
 const canAssignOthers = computed(() => perms.value.includes('action.assign-others'))
 const canExempt = computed(() => perms.value.includes('action.evidence-exempt'))
+const canAccept = computed(() => ['admin', 'dispatcher', 'quality'].includes(role.value))
 const canSeeDevice = computed(() => !['engineer', 'provider', 'oem'].includes(role.value))
 
 const number = computed(() => orderNumber(props.problem))
+const currentStatus = computed(() => displayStatus(props.problem))
 const progressModel = computed(() => buildEightStepProgress(props.problem))
 const unowned = computed(() => isUnowned(props.problem))
 const ownerText = computed(() => unowned.value ? '待分配' : props.problem.owner)
@@ -375,6 +381,7 @@ const missingRequiredLabels = computed(() => {
 })
 
 const device = ref(null)
+const deviceLoading = ref(false)
 const history = ref([])
 const deviceError = ref('')
 const callRecordings = computed(() => device.value?.callRecordings || [
@@ -387,17 +394,23 @@ async function loadRelated() {
   const id = props.problem.id
   const code = props.problem.device
   const cur = ++reqSeq
-  device.value = null
-  history.value = []
+  if (!code) {
+    device.value = null
+    history.value = []
+    deviceError.value = ''
+    deviceLoading.value = false
+    return
+  }
+  deviceLoading.value = true
   deviceError.value = ''
-  if (!code) return
   await Promise.all([
     lookupDevice(code)
       .then(data => { if (cur === reqSeq) device.value = data })
       .catch(err => {
         if (cur !== reqSeq) return
         deviceError.value = err?.status === 404 ? '未找到该设备记录' : '设备档案暂不可用'
-      }),
+      })
+      .finally(() => { if (cur === reqSeq) deviceLoading.value = false }),
     findProblems(code)
       .then(data => { if (cur === reqSeq) history.value = (Array.isArray(data) ? data : []).filter(item => item.id !== id).slice(0, 5) })
       .catch(() => {})

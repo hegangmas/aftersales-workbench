@@ -27,7 +27,7 @@
         </ul>
       </details>
       <div v-if="missingRequiredLabels.length" class="gap-note" style="margin-top:10px;">
-        ⚠ 必传证据缺「{{ missingRequiredLabels.join('、') }}」，完工拦截中。
+        ⚠ 必传证据缺「{{ missingRequiredLabels.join('、') }}」，验收闭环拦截中。
       </div>
       <div v-else class="stage-note" style="margin-top:10px;">
         ✓ SOP 必传证据已齐备

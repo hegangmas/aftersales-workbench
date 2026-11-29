@@ -46,6 +46,7 @@
             @go-device="jumpToDevice" @go-knowledge="showNav('knowledge')"
             @bind-device="bindDevice" @assign-v11="assignV11" @dispatch-v11="dispatchV11"
             @lz-callback="lzCallbackV11" @accept-v11="acceptV11" @reopen-v11="reopenV11"
+            @cancel-v11="cancelV11"
           />
           <section v-else class="panel">
             <h2>售后受理工作台</h2>
@@ -292,7 +293,7 @@ function openProblem(id) {
 }
 
 const {
-  claim, bindDevice, assignV11, dispatchV11, lzCallbackV11, acceptV11, reopenV11, updateFields,
+  claim, bindDevice, assignV11, dispatchV11, lzCallbackV11, acceptV11, cancelV11, reopenV11, updateFields,
   saveNote, handoff, saveSchedule, saveOutcome, withdrawDispatch, saveFieldLink,
   saveFieldResult, suspendTicket, quickCloseTicket, escalateTicket, saveEvidence,
   saveAssessment, claimRow, claimFromDispatch, runForceDistribute
