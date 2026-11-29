@@ -25,11 +25,12 @@ public interface ProblemMapper {
         + "VALUES (#{id}, #{actor}, #{action}, #{note})")
     void insertActivity(@Param("id") String id, @Param("actor") String actor, @Param("action") String action, @Param("note") String note);
 
-    @Select("SELECT id, display_number AS displayNumber, ticket_no AS ticketNo, title, device, state, description, resume_state AS resumeState, "
+    @Select("SELECT id, display_number AS displayNumber, ticket_no AS ticketNo, ticket_kind AS ticketKind, "
+        + "origin_ticket_no AS originTicketNo, title, device, state, description, resume_state AS resumeState, "
         + "category, kind, channel, owner, version, fault_occurred_at AS faultOccurredAt, "
         + "suspend_reason AS suspendReason, grade, disposal_type AS disposalType, "
         + "compromise_flag AS compromiseFlag, escalation_level AS escalationLevel, "
-        + "escalation_reason AS escalationReason, sla_due_at AS slaDueAt, "
+        + "escalation_reason AS escalationReason, sla_due_at AS slaDueAt, accepted_at AS acceptedAt, "
         + "auto_approval_note AS autoApprovalNote, customer_id AS customerId, device_pending AS devicePending, "
         + "urgency, symptom_tags AS symptomTags, accepted_by AS acceptedBy, warranty_confirmed AS warrantyConfirmed, "
         + "snapshot_json AS snapshotJson, old_part_registered AS oldPartRegistered, old_part_no AS oldPartNo, "
@@ -45,11 +46,28 @@ public interface ProblemMapper {
     @Select("SELECT actor, action, note, created_at AS createdAt FROM activity WHERE problem_id = #{id} ORDER BY id")
     List<Map<String, Object>> listActivities(@Param("id") String id);
 
-    @Select("SELECT id, display_number AS displayNumber, title, device, state, owner, "
+    @Select("SELECT id, display_number AS displayNumber, ticket_no AS ticketNo, ticket_kind AS ticketKind, "
+        + "title, device, state, category, urgency, owner, sla_due_at AS slaDueAt, accepted_at AS acceptedAt, "
+        + "created_at AS createdAt, updated_at AS updatedAt, "
         + "(SELECT COUNT(*) FROM field_order fo WHERE fo.problem_id = problem.id "
         + "AND fo.state IN ('linked', 'in_progress')) AS activeFieldOrders "
         + "FROM problem WHERE device = #{device} ORDER BY updated_at DESC LIMIT 30")
     List<Map<String, Object>> findByDevice(@Param("device") String device);
+
+    @Select("SELECT id, ticket_no AS ticketNo, title, category, state, owner, disposal_type AS disposalType, "
+        + "created_at AS createdAt, updated_at AS updatedAt, "
+        + "(SELECT a.note FROM activity a WHERE a.problem_id = problem.id "
+        + "AND a.action IN ('close', 'quick_close', 'lezhuang_callback', 'assessment', 'followup') "
+        + "ORDER BY a.id DESC LIMIT 1) AS lastConclusion "
+        + "FROM problem WHERE device = #{sn} AND id <> #{excludeId} "
+        + "ORDER BY created_at DESC LIMIT 1")
+    Map<String, Object> findLastRepairBySn(@Param("sn") String sn, @Param("excludeId") String excludeId);
+
+    @Select("SELECT id, ticket_no AS ticketNo, title, state, owner, updated_at AS updatedAt "
+        + "FROM problem WHERE device = #{sn} AND id <> #{excludeId} "
+        + "AND state NOT IN ('closed', 'cancelled', 'resolved') "
+        + "ORDER BY updated_at DESC LIMIT 10")
+    List<Map<String, Object>> findOpenBySn(@Param("sn") String sn, @Param("excludeId") String excludeId);
 
     @Select("SELECT state, version, owner FROM problem WHERE id = #{id} FOR UPDATE")
     Map<String, Object> lockProblem(@Param("id") String id);
@@ -76,6 +94,7 @@ public interface ProblemMapper {
                                         @Param("kind") String kind, @Param("bucket") String bucket,
                                         @Param("like") String like, @Param("number") Long number,
                                         @Param("cursorAt") LocalDateTime cursorAt, @Param("cursorId") String cursorId,
+                                        @Param("cursorPaged") Boolean cursorPaged, @Param("cursorSla") String cursorSla,
                                         @Param("limit") int limit);
 
     @SelectProvider(type = BoardQueries.class, method = "count")
@@ -96,7 +115,15 @@ public interface ProblemMapper {
         + "COALESCE(SUM(p.state = 'verify' AND p.owner <> 'early' AND p.owner <> ''), 0) AS verifyCount, "
         + "COALESCE(SUM(p.state = 'resolved'), 0) AS resolvedCount, "
         + "COALESCE(SUM(p.state = 'answered' AND p.owner <> 'early' AND p.owner <> ''), 0) AS answeredCount, "
-        + "COALESCE(SUM(p.state = 'referred' AND p.owner <> 'early' AND p.owner <> ''), 0) AS referredCount "
+        + "COALESCE(SUM(p.state = 'referred' AND p.owner <> 'early' AND p.owner <> ''), 0) AS referredCount, "
+        + "COALESCE(SUM(p.state = 'pending_assign'), 0) AS pendingAssignCount, "
+        + "COALESCE(SUM(p.state = 'processing'), 0) AS processingCount, "
+        + "COALESCE(SUM(p.state = 'suspended'), 0) AS suspendedCount, "
+        + "COALESCE(SUM(p.state = 'pending_callback'), 0) AS pendingCallbackCount, "
+        + "COALESCE(SUM(p.state = 'pending_accept'), 0) AS pendingAcceptCount, "
+        + "COALESCE(SUM(p.state = 'closed'), 0) AS closedCount, "
+        + "COALESCE(SUM(p.state = 'cancelled'), 0) AS cancelledCount, "
+        + "COALESCE(SUM(p.device_pending = 1 AND p.state NOT IN ('closed', 'cancelled', 'resolved')), 0) AS devicePendingCount "
         + "FROM problem p")
     Map<String, Object> boardSummary();
 
@@ -111,11 +138,13 @@ public interface ProblemMapper {
     @Select("SELECT DISTINCT category FROM problem ORDER BY category")
     List<String> categories();
 
-    @Select("SELECT id, display_number AS displayNumber, title, device, state, owner, updated_at AS updatedAt "
-        + "FROM problem WHERE owner = #{actor} AND state <> 'resolved' AND owner <> 'early' "
+    @Select("SELECT id, display_number AS displayNumber, ticket_no AS ticketNo, ticket_kind AS ticketKind, "
+        + "title, device, category, urgency, state, owner, sla_due_at AS slaDueAt, accepted_at AS acceptedAt, "
+        + "updated_at AS updatedAt "
+        + "FROM problem WHERE owner = #{actor} AND state NOT IN ('resolved', 'closed', 'cancelled') AND owner <> 'early' "
         + "AND (#{cursorId,jdbcType=VARCHAR} IS NULL OR updated_at < #{cursorUpdated,jdbcType=TIMESTAMP} "
         + "OR (updated_at = #{cursorUpdated,jdbcType=TIMESTAMP} AND id < #{cursorId,jdbcType=VARCHAR})) "
-        + "ORDER BY updated_at DESC, id DESC LIMIT #{limit}")
+        + "ORDER BY (sla_due_at IS NOT NULL), sla_due_at ASC, updated_at DESC, id DESC LIMIT #{limit}")
     List<Map<String, Object>> minePage(@Param("actor") String actor, @Param("cursorUpdated") LocalDateTime cursorUpdated,
                                        @Param("cursorId") String cursorId, @Param("limit") int limit);
 
@@ -230,9 +259,9 @@ public interface ProblemMapper {
     @Select("SELECT seq FROM ticket_sequence WHERE biz_date = #{bizDate}")
     int currentSequence(@Param("bizDate") String bizDate);
 
-    @Insert("INSERT INTO problem (id, ticket_no, scenario, title, category, channel, description, kind, state, owner, "
+    @Insert("INSERT INTO problem (id, ticket_no, scenario, ticket_kind, origin_ticket_no, title, category, channel, description, kind, state, owner, "
         + "device, customer_id, device_pending, urgency, accepted_by, fault_occurred_at, sla_due_at, snapshot_json, reopened_from_id) "
-        + "VALUES (#{id}, #{ticketNo}, 'V11-STRICT', #{title}, #{category}, #{channel}, #{description}, 'fault', "
+        + "VALUES (#{id}, #{ticketNo}, 'V11-STRICT', #{ticketKind}, #{originTicketNo,jdbcType=VARCHAR}, #{title}, #{category}, #{channel}, #{description}, 'fault', "
         + "#{state}, #{owner}, #{device,jdbcType=VARCHAR}, #{customerId,jdbcType=VARCHAR}, #{devicePending}, "
         + "#{urgency}, #{acceptedBy}, #{faultOccurredAt,jdbcType=TIMESTAMP}, #{slaDueAt,jdbcType=TIMESTAMP}, "
         + "#{snapshotJson,jdbcType=VARCHAR}, #{reopenedFromId,jdbcType=VARCHAR})")
@@ -244,7 +273,8 @@ public interface ProblemMapper {
                           @Param("urgency") String urgency, @Param("acceptedBy") String acceptedBy,
                           @Param("faultOccurredAt") LocalDateTime faultOccurredAt,
                           @Param("slaDueAt") LocalDateTime slaDueAt, @Param("snapshotJson") String snapshotJson,
-                          @Param("reopenedFromId") String reopenedFromId);
+                          @Param("reopenedFromId") String reopenedFromId,
+                          @Param("ticketKind") String ticketKind, @Param("originTicketNo") String originTicketNo);
 
     @Update("UPDATE problem SET device = #{device}, customer_id = #{customerId,jdbcType=VARCHAR}, device_pending = 0, "
         + "snapshot_json = #{snapshotJson,jdbcType=VARCHAR}, version = version + 1 WHERE id = #{id} AND version = #{version}")
@@ -254,6 +284,23 @@ public interface ProblemMapper {
     @Update("UPDATE problem SET state = #{state}, owner = #{owner}, version = version + 1 WHERE id = #{id} AND version = #{version}")
     int assignOwnerAndState(@Param("id") String id, @Param("owner") String owner, @Param("state") String state,
                             @Param("version") int version);
+
+    @Update("UPDATE problem SET state = #{state}, owner = #{owner}, "
+        + "accepted_at = COALESCE(accepted_at, #{acceptedAt,jdbcType=TIMESTAMP}), "
+        + "sla_due_at = COALESCE(sla_due_at, #{slaDueAt,jdbcType=TIMESTAMP}), "
+        + "version = version + 1 WHERE id = #{id} AND version = #{version}")
+    int assignOwnerAndAccept(@Param("id") String id, @Param("owner") String owner, @Param("state") String state,
+                             @Param("acceptedAt") LocalDateTime acceptedAt, @Param("slaDueAt") LocalDateTime slaDueAt,
+                             @Param("version") int version);
+
+    @Update("UPDATE problem SET category = #{category}, urgency = #{urgency}, description = #{description}, "
+        + "version = version + 1 WHERE id = #{id} AND version = #{version}")
+    int updateEditableFieldsV11(@Param("id") String id, @Param("category") String category,
+                                @Param("urgency") String urgency, @Param("description") String description,
+                                @Param("version") int version);
+
+    @Update("UPDATE problem SET ticket_kind = 'flow' WHERE id = #{id} AND ticket_kind = 'new'")
+    int markTicketKindFlow(@Param("id") String id);
 
     @Update("UPDATE problem SET state = #{state}, old_part_registered = #{oldPartRegistered}, "
         + "old_part_no = #{oldPartNo,jdbcType=VARCHAR}, version = version + 1 WHERE id = #{id} AND version = #{version}")
@@ -321,7 +368,7 @@ public interface ProblemMapper {
     @Update("UPDATE field_order SET rollback_anomaly_note = #{note} WHERE problem_id = #{id} AND external_no = #{externalNo}")
     int recordFieldRollbackAnomaly(@Param("id") String id, @Param("externalNo") String externalNo, @Param("note") String note);
 
-    @Select("SELECT id, version FROM problem WHERE state = 'pending_assign' ORDER BY created_at ASC LIMIT 50")
+    @Select("SELECT id, version, device FROM problem WHERE state = 'pending_assign' ORDER BY created_at ASC LIMIT 50")
     List<Map<String, Object>> listPendingAssign();
 
     @Select("SELECT COUNT(*) AS total, "

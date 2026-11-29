@@ -49,8 +49,8 @@
             </div>
 
             <div class="field-group">
-              <label for="create-urgency">紧急度 <span class="req">*</span></label>
-              <select id="create-urgency" v-model="deviceForm.urgency" class="form-control" required>
+              <label for="create-urgency">紧急度（可选，默认无）</label>
+              <select id="create-urgency" v-model="deviceForm.urgency" class="form-control">
                 <option v-for="urg in URGENCY_OPTIONS" :key="urg.value" :value="urg.value">{{ urg.label }}</option>
               </select>
             </div>

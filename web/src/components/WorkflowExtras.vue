@@ -40,8 +40,8 @@
         <label class="field-label" for="qc-evidence">完结依据</label>
         <input id="qc-evidence" v-model="qcEvidence" class="text-input" maxlength="1000" placeholder="例如：平台显示已正常开始充电" required>
 
-        <button class="btn primary" type="submit" :disabled="busy || !qcNote.trim() || !qcSource || !qcEvidence.trim()">
-          快通道直接结案
+        <button class="btn primary" type="submit" :disabled="busy || closeBlocked || !qcNote.trim() || !qcSource || !qcEvidence.trim()">
+          {{ closeBlocked ? '缺必传证据，不可结案' : '快通道直接结案' }}
         </button>
       </form>
     </details>
@@ -80,6 +80,7 @@ const props = defineProps({
   problem: { type: Object, required: true },
   canProcess: Boolean,
   busy: Boolean,
+  closeBlocked: Boolean,
   fieldInProgress: Boolean,
   evidenceLabels: {
     type: Object,

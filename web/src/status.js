@@ -154,11 +154,115 @@ export function escalationLabel(level) {
   return ESCALATION_LABELS[level] || ''
 }
 
-export function slaPresentation(slaDueAt, state) {
-  if (state === 'resolved' || !slaDueAt) return null
+export function slaPresentation(slaDueAt, state, acceptedAt) {
+  if (['closed', 'resolved', 'cancelled'].includes(state)) return null
+  if (state === 'pending_assign' || (!acceptedAt && !slaDueAt)) {
+    return { text: '待接单', overdue: false, unaccepted: true }
+  }
+  if (!slaDueAt) return { text: '待接单', overdue: false, unaccepted: true }
   const stamp = String(slaDueAt).replace('T', ' ').replace(/\.\d+/, '').replace(/Z|[+-]\d\d:\d\d$/, '').slice(0, 16)
-  if (stamp <= shanghaiStamp()) return { text: 'SLA 已超时', overdue: true }
-  return { text: 'SLA ' + stamp.slice(5, 16), overdue: false }
+  if (stamp <= shanghaiStamp()) return { text: 'SLA 已超时', overdue: true, unaccepted: false }
+  return { text: 'SLA ' + stamp.slice(5, 16), overdue: false, unaccepted: false }
+}
+
+export const SOP_CATEGORIES = [
+  '无法充电·桩体',
+  '充电中断·枪头',
+  '离线失联·通信模块',
+  '黑屏显示异常·屏幕',
+  '枪锁卡滞·枪头',
+  '烧蚀破损·外观件',
+  '计量计费异常·计量/平台',
+  '空开跳闸·配电箱',
+  '安装接线缺陷·施工工艺'
+]
+
+export const URGENCY_OPTIONS = [
+  { value: 'none', label: '无', tone: 'neutral' },
+  { value: 'low', label: '低', tone: 'neutral' },
+  { value: 'medium', label: '中', tone: 'info' },
+  { value: 'high', label: '高', tone: 'warn' },
+  { value: 'urgent', label: '紧急', tone: 'danger' }
+]
+
+export function urgencyPresentation(urgency) {
+  const key = urgency === 'normal' ? 'medium' : (urgency || 'none')
+  return URGENCY_OPTIONS.find(item => item.value === key) || URGENCY_OPTIONS[0]
+}
+
+export function ticketKindLabel(kind) {
+  if (kind === 'second_call') return '二次来电单'
+  if (kind === 'flow') return '流转单'
+  return '新单'
+}
+
+export function shortTime(value) {
+  if (!value) return '—'
+  const s = String(value).replace('T', ' ').replace(/\.\d+/, '')
+  return s.length >= 16 ? s.slice(11, 16) : s
+}
+
+export function fullTimeSec(value) {
+  if (!value) return '—'
+  const s = String(value).replace('T', ' ').replace(/\.\d+/, '').replace(/Z|[+-]\d\d:\d\d$/, '')
+  return s.length >= 19 ? s.slice(11, 19) : s
+}
+
+export function buildEightStepProgress(problem) {
+  if (!problem) return { steps: [], currentIndex: 0, anomaly: '' }
+  const state = problem.state || 'pending_assign'
+  const activities = Array.isArray(problem.activities) ? problem.activities : []
+  const fieldOrders = Array.isArray(problem.fieldOrders) ? problem.fieldOrders : []
+  const latestField = fieldOrders[0] || null
+  const firstAct = action => activities.find(a => a.action === action)
+  const lastAct = action => [...activities].reverse().find(a => a.action === action)
+
+  const assignAct = firstAct('assign') || firstAct('force_distribute')
+  const followupAct = lastAct('followup')
+  const dispatchAct = firstAct('dispatch')
+  const callbackAct = lastAct('lezhuang_callback') || lastAct('quick_close')
+  const closeAct = lastAct('close')
+
+  const isRemoteFastClose = !latestField && (state === 'pending_accept' || state === 'closed' || state === 'resolved')
+  const isSuspended = state === 'suspended'
+  const isCancelled = state === 'cancelled'
+
+  let currentIndex = 0
+  if (state === 'pending_assign') currentIndex = 1
+  else if (state === 'processing') currentIndex = followupAct ? 3 : 2
+  else if (state === 'pending_callback') currentIndex = 4
+  else if (state === 'pending_accept') currentIndex = 6
+  else if (state === 'closed' || state === 'resolved') currentIndex = 7
+  else if (isSuspended) {
+    if (latestField) currentIndex = 4
+    else if (problem.acceptedAt) currentIndex = followupAct ? 3 : 2
+    else currentIndex = 1
+  }
+
+  const steps = [
+    { key: 'create', label: '建单', time: shortTime(problem.createdAt) },
+    { key: 'dispatch_pool', label: '派单', time: shortTime(assignAct?.createdAt || problem.acceptedAt) },
+    { key: 'accept', label: '接单', time: shortTime(problem.acceptedAt) },
+    { key: 'followup', label: '电话跟进', time: shortTime(followupAct?.createdAt) },
+    { key: 'onsite', label: '上门处置', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.arrivedAt || dispatchAct?.createdAt), skipped: isRemoteFastClose },
+    { key: 'callback', label: '回传', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.completedAt || callbackAct?.createdAt), skipped: isRemoteFastClose },
+    { key: 'accept_check', label: '验收', time: shortTime(state === 'closed' ? closeAct?.createdAt : callbackAct?.createdAt) },
+    { key: 'closed', label: '闭环', time: shortTime(closeAct?.createdAt) }
+  ].map((step, idx) => {
+    const completedTerminal = state === 'closed' || state === 'resolved'
+    let status = 'pending'
+    if (step.skipped) status = 'skipped'
+    else if (completedTerminal) status = 'done'
+    else if (idx < currentIndex) status = 'done'
+    else if (idx === currentIndex) status = isSuspended ? 'paused' : isCancelled ? 'cancelled' : 'current'
+    return { ...step, index: idx + 1, status }
+  })
+
+  const anomaly = isSuspended
+    ? ('已挂起' + (problem.suspendReason ? ' · ' + suspendLabel(problem.suspendReason) : ''))
+    : (isCancelled ? '已取消' : '')
+
+  return { steps, currentIndex, anomaly }
 }
 
 export function avatarTone(name) {

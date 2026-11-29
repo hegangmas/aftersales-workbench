@@ -18,6 +18,7 @@ public class BoardQueries {
             sql.append("p.category, p.kind, p.channel, p.device_pending AS devicePending, p.urgency, p.suspend_reason AS suspendReason, p.grade, ");
             sql.append("p.disposal_type AS disposalType, p.compromise_flag AS compromiseFlag, p.old_part_registered AS oldPartRegistered, ");
             sql.append("p.escalation_level AS escalationLevel, p.sla_due_at AS slaDueAt, ");
+            sql.append("p.accepted_at AS acceptedAt, p.ticket_kind AS ticketKind, p.origin_ticket_no AS originTicketNo, ");
             sql.append("p.version AS version, p.updated_at AS updatedAt, ");
             sql.append("(SELECT COUNT(*) FROM field_order fo WHERE fo.problem_id = p.id ");
             sql.append("AND fo.state IN ('linked', 'in_progress')) AS activeFieldOrders, ");
@@ -53,11 +54,21 @@ public class BoardQueries {
         } else if (present(params, "number")) {
             sql.append(" AND p.display_number = #{number}");
         }
-        if (page && present(params, "cursorAt")) {
-            sql.append(" AND (p.updated_at < #{cursorAt} OR (p.updated_at = #{cursorAt} AND p.id < #{cursorId}))");
+        if (page && present(params, "cursorPaged")) {
+            if (present(params, "cursorSla")) {
+                sql.append(" AND ( p.sla_due_at > #{cursorSla}");
+                sql.append(" OR (p.sla_due_at = #{cursorSla} AND (p.updated_at < #{cursorAt} OR (p.updated_at = #{cursorAt} AND p.id < #{cursorId})))");
+                sql.append(" )");
+            } else {
+                // 游标落在未接单段（SLA 为空）：该段内按时间倒序继续翻页，并跳过前段
+                sql.append(" AND ( p.sla_due_at IS NOT NULL");
+                sql.append(" OR (p.updated_at < #{cursorAt} OR (p.updated_at = #{cursorAt} AND p.id < #{cursorId}))");
+                sql.append(" )");
+            }
         }
         if (page) {
-            sql.append(" ORDER BY p.updated_at DESC, p.id DESC LIMIT #{limit}");
+            // B3：排序主键改为 SLA 剩余升序（未接单在前），时间与 ID 仅作次级维度。
+            sql.append(" ORDER BY (p.sla_due_at IS NOT NULL), p.sla_due_at ASC, p.updated_at DESC, p.id DESC LIMIT #{limit}");
         }
         return sql.toString();
     }

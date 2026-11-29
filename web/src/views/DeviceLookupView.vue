@@ -46,6 +46,13 @@
     </section>
 
     <!-- 同一张设备档案页，严格按 6 段纵向排列 -->
+    <DeviceAuditRequestBar
+      v-if="device"
+      :device="device"
+      :device-sn="deviceSn"
+      :can-edit-device="canEditDevice"
+      @updated="runSearch(deviceSn)"
+    />
     <DeviceProfileSections
       v-if="device"
       :device="device"
@@ -82,14 +89,18 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { createProblemV11, lookupDevice } from '../api/workbench'
+import DeviceAuditRequestBar from '../components/device/DeviceAuditRequestBar.vue'
 import DeviceCreateModal from '../components/device/DeviceCreateModal.vue'
 import DeviceProfileSections from '../components/device/DeviceProfileSections.vue'
 import DeviceSearchHeader from '../components/device/DeviceSearchHeader.vue'
 
 const props = defineProps({
   busy: { type: Boolean, default: false },
-  initialQuery: { type: String, default: '' }
+  initialQuery: { type: String, default: '' },
+  account: { type: Object, default: null }
 })
+
+const canEditDevice = computed(() => (props.account?.permissions || []).includes('action.device-edit'))
 
 const emit = defineEmits(['open', 'created'])
 

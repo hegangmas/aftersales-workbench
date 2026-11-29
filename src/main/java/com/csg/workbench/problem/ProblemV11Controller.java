@@ -64,7 +64,15 @@ public class ProblemV11Controller {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void accept(@PathVariable String id, @RequestHeader("Idempotency-Key") String requestId,
                        @Valid @RequestBody AcceptRequest req) {
-        v11.acceptOrReject(id, Boolean.TRUE.equals(req.approved), req.note, req.oldPartNo,
+        v11.acceptOrReject(id, Boolean.TRUE.equals(req.approved), req.note, req.oldPartNo, req.exemptReason,
+            req.expectedVersion.intValue(), requestId);
+    }
+
+    @PostMapping("/api/v11/problems/{id}/fields")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateFields(@PathVariable String id, @RequestHeader("Idempotency-Key") String requestId,
+                             @Valid @RequestBody UpdateFieldsRequest req) {
+        v11.updateFieldsV11(id, req.category, req.urgency, req.description,
             req.expectedVersion.intValue(), requestId);
     }
 
@@ -88,7 +96,11 @@ public class ProblemV11Controller {
     }
 
     @GetMapping("/api/reports/monthly")
-    public Map<String, Object> monthlyReport() {
+    public Map<String, Object> monthlyReport(org.springframework.security.core.Authentication auth) {
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(auth),
+            com.csg.workbench.auth.Permissions.PAGE_REPORTS,
+            "当前角色无权查看指标与报表");
         return v11.monthlyReport();
     }
 
@@ -134,6 +146,13 @@ public class ProblemV11Controller {
         @NotNull(message = "请明确验收结论") public Boolean approved;
         public String note;
         public String oldPartNo;
+        public String exemptReason;
+    }
+
+    public static class UpdateFieldsRequest extends ProblemController.Versioned {
+        public String category;
+        public String urgency;
+        public String description;
     }
 
     public static class CancelRequest extends ProblemController.Versioned {

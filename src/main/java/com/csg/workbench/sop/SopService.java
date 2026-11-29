@@ -35,9 +35,9 @@ public class SopService {
     }
 
     public Map<String, Object> findKnowledgeByCategory(String category) {
-        Map<String, Object> row = mapper.findPublishedByCategory(category == null ? "无法充电" : category);
+        Map<String, Object> row = mapper.findPublishedByCategory(category == null ? "无法充电·桩体" : category);
         if (row == null) {
-            row = mapper.findPublishedByCategory("无法充电");
+            row = mapper.findPublishedByCategory("无法充电·桩体");
         }
         return row == null ? Collections.<String, Object>emptyMap() : toKnowledgeView(row);
     }

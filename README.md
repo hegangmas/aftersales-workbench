@@ -9,8 +9,8 @@
 
 ## 技术栈与当前边界
 
-- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V9）
-- **前端**：Vue 3 · Element Plus · Vue CLI 5（全宽 5 项顶栏 + 二级下拉，松果青绿浅色主题）
+- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V11）
+- **前端**：Vue 3 · Element Plus · Vue CLI 5（左侧可折叠分组导航 + 极简顶栏，松果青绿浅色主题）
 - **当前边界**：外部 MES、安装平台、智享乐装与 400 通话当前默认 `simulated` 模拟模式，真实接口后续按客户端边界逐项接入。
 
 ## 本地启动与默认账号
@@ -40,10 +40,10 @@
 | 后端 | `src/main/java/com/csg/workbench/device/` | `DeviceController` / `DeviceService` / `DeviceMapper`（设备档案、故障与近期工单查询） |
 | 后端 | `src/main/java/com/csg/workbench/sop/` | `SopController` / `SopService` / `SopMapper`（只读 `/api/knowledge/sops` 与唯一写端 `/api/admin/sops`） |
 | 后端 | `src/main/java/com/csg/workbench/account/` | `AccountController` / `AccountService` / `AccountBootstrap`（账号、在岗状态、改密与演示初始化） |
-| 后端 | `src/main/java/com/csg/workbench/auth/` | `SecurityConfiguration`、`SessionController`、`WorkbenchSession`（Session、CSRF 与角色鉴权） |
+| 后端 | `src/main/java/com/csg/workbench/auth/` | `SecurityConfiguration`、`SessionController`、`Permissions`、`WorkbenchSession`（Session、CSRF 与权限点鉴权） |
 | 后端 | `src/main/java/com/csg/workbench/integration/` | `MesClient`、`InstallClient`、`LezhuangClient`、`CallCenterClient` 抽象与 `Simulated*Client` 实现 |
-| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V9` 迁移基线，受 `scripts/check_migrations.py` 不可变守护 |
-| 前端 | `web/src/App.vue` + `components/layout/TopNav.vue` | 全宽壳层与固定 5 项一级顶栏（工作台 / 工单 / 设备 / 知识库 / 管理） |
+| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V11` 迁移基线（`V1`–`V9` 受 `scripts/check_migrations.py` 不可变守护） |
+| 前端 | `web/src/App.vue` + `components/layout/SideNav.vue` + `TopNav.vue` | 左侧可折叠平铺导航 + 极简顶栏（含 8 步工作台、`EngineerHome` 工程师待办首屏） |
 | 前端 | `web/src/nav/menuConfig.js` | 7 角色显隐矩阵与工单默认页签路由守卫 |
 | 前端 | `web/src/contracts/problem-status.json` + `status.js` | V1.1 6+1 状态单源契约（标签、流转、色调与只读旧态映射） |
 | 前端 | `web/src/api/workbench.js` | 全站 API 请求封装与 CSRF / 错误消息处理 |

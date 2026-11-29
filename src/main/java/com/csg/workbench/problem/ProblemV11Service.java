@@ -2,6 +2,7 @@ package com.csg.workbench.problem;
 
 import com.csg.workbench.account.AccountMapper;
 import com.csg.workbench.account.AccountService;
+import com.csg.workbench.auth.Permissions;
 import com.csg.workbench.device.DeviceService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
@@ -37,7 +38,7 @@ public class ProblemV11Service {
     private static final DateTimeFormatter BIZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final String VERSION_CONFLICT = "工单已被他人更新，请刷新后重试";
     private static final Set<String> CHANNELS = new HashSet<String>(Arrays.asList("400", "miniprogram", "provider", "wecom", "phone"));
-    private static final Set<String> URGENCIES = new HashSet<String>(Arrays.asList("low", "normal", "high"));
+    private static final Set<String> URGENCIES = new HashSet<String>(Arrays.asList("none", "low", "medium", "high", "urgent"));
     private static final Set<String> SUSPEND_REASONS = new HashSet<String>(Arrays.asList(
         "customer_reboot", "customer_evidence", "parts_wait", "field_wait"));
     private static final Set<String> GRADES = new HashSet<String>(Arrays.asList("A", "B", "C"));
@@ -84,11 +85,8 @@ public class ProblemV11Service {
         if (!CHANNELS.contains(ch)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "报修渠道无效");
         }
-        String urg = (urgency == null || urgency.trim().isEmpty()) ? "normal" : urgency.trim();
-        if (!URGENCIES.contains(urg)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "紧急度无效");
-        }
-        String cat = (category == null || category.trim().isEmpty()) ? "无法充电" : category.trim();
+        String urg = normalizeUrgency(urgency);
+        String cat = (category == null || category.trim().isEmpty()) ? "无法充电·桩体" : category.trim();
         String sn = (device == null || device.trim().isEmpty()) ? null : device.trim();
         if (!devicePending && sn == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先在设备页检索设备，或勾选「设备信息待补」进入待补队列");
@@ -123,10 +121,11 @@ public class ProblemV11Service {
 
         String id = UUID.randomUUID().toString();
         String ticketNo = nextTicketNo();
-        LocalDateTime slaDue = LocalDateTime.now(BUSINESS_ZONE).plusMinutes(slaMinutes);
+        // B2：SLA 自接单起算。建单阶段不预置时限，未接单统一显示"待接单"。
+        LocalDateTime slaDue = null;
         mapper.insertProblemV11(id, ticketNo, title.trim(), cat, ch, description.trim(),
             ProblemStateMachine.PENDING_ASSIGN, "early", sn, customerId, devicePending ? 1 : 0,
-            urg, actor(), faultOccurredAt, slaDue, snapshot, null);
+            urg, actor(), faultOccurredAt, slaDue, snapshot, null, "new", null);
         mapper.insertTransition(id, "new", ProblemStateMachine.PENDING_ASSIGN, actor(), "create",
             devicePending ? "设备信息待补建单入待补队列" : "受理建单并固化弹屏快照");
         mapper.insertActivity(id, actor(), "create",
@@ -165,10 +164,13 @@ public class ProblemV11Service {
         Map<String, Object> row = lockActive(id, expectedVersion);
         String from = String.valueOf(row.get("state"));
         ProblemStateMachine.requireTransition(from, ProblemStateMachine.PROCESSING);
-        if (!assignee.equals(actor()) && !hasAnyRole("ROLE_ADMIN", "ROLE_DISPATCHER")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有调度或管理员可指派他人");
+        if (!assignee.equals(actor())) {
+            requirePermission(Permissions.ACTION_ASSIGN_OTHERS, "当前角色无指派他人权限，请联系调度处理");
         }
-        if (mapper.assignOwnerAndState(id, assignee, ProblemStateMachine.PROCESSING, expectedVersion) != 1) {
+        Map<String, Object> full = mapper.findProblem(id);
+        LocalDateTime acceptedAt = LocalDateTime.now(BUSINESS_ZONE);
+        LocalDateTime slaDueAt = acceptedAt.plusMinutes(slaMinutesForProblem(full));
+        if (mapper.assignOwnerAndAccept(id, assignee, ProblemStateMachine.PROCESSING, acceptedAt, slaDueAt, expectedVersion) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "工单已被他人更新，请刷新后重试");
         }
         mapper.insertTransition(id, from, ProblemStateMachine.PROCESSING, actor(), "assign", "承接/分配给 " + assignee);
@@ -180,6 +182,7 @@ public class ProblemV11Service {
     public Map<String, String> dispatchToLezhuang(String id, boolean isClaim, boolean returnToFactory,
                                                   String projectCode, LocalDateTime appointmentAt,
                                                   String photoNames, int expectedVersion, String requestId) {
+        requirePermission(Permissions.ACTION_DISPATCH, "当前角色无派单权限，请联系调度处理");
         if (replay(requestId, ProblemService.digest("v11-dispatch", id, String.valueOf(isClaim),
             String.valueOf(returnToFactory), projectCode, String.valueOf(appointmentAt), photoNames,
             String.valueOf(expectedVersion)), id)) {
@@ -256,8 +259,18 @@ public class ProblemV11Service {
     @Transactional
     public void acceptOrReject(String id, boolean approved, String note, String oldPartNo,
                                int expectedVersion, String requestId) {
+        acceptOrReject(id, approved, note, oldPartNo, null, expectedVersion, requestId);
+    }
+
+    @Transactional
+    public void acceptOrReject(String id, boolean approved, String note, String oldPartNo, String exemptReason,
+                               int expectedVersion, String requestId) {
+        String cleanExempt = blankToNull(exemptReason);
+        if (cleanExempt != null) {
+            requirePermission(Permissions.ACTION_EVIDENCE_EXEMPT, "仅管理员或调度可执行必传证据特殊豁免");
+        }
         if (replay(requestId, ProblemService.digest("v11-accept", id, String.valueOf(approved), note, oldPartNo,
-            String.valueOf(expectedVersion)), id)) {
+            String.valueOf(cleanExempt), String.valueOf(expectedVersion)), id)) {
             return;
         }
         Map<String, Object> row = lockActive(id, expectedVersion);
@@ -277,10 +290,12 @@ public class ProblemV11Service {
         if (mapper.closeWithOldPart(id, target, hasOldPart ? 1 : 0, finalOldPart, expectedVersion) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "工单已被他人更新，请刷新后重试");
         }
-        mapper.insertTransition(id, from, target, actor(), approved ? "accept_close" : "accept_reject",
-            note == null ? "" : note.trim());
+        String baseNote = note == null ? "" : note.trim();
+        String auditNote = cleanExempt == null ? baseNote
+            : (baseNote.isEmpty() ? "" : baseNote + " ") + "（必传证据特殊豁免：" + cleanExempt + "）";
+        mapper.insertTransition(id, from, target, actor(), approved ? "accept_close" : "accept_reject", auditNote);
         mapper.insertActivity(id, actor(), approved ? "close" : "reject",
-            (approved ? "验收通过并闭环：" : "验收驳回退回处理中：") + (note == null ? "" : note.trim()));
+            (approved ? "验收通过并闭环：" : "验收驳回退回处理中：") + auditNote);
     }
 
     @Transactional
@@ -310,6 +325,8 @@ public class ProblemV11Service {
         String newId = UUID.randomUUID().toString();
         String ticketNo = nextTicketNo();
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+        String originNo = old.get("ticketNo") == null ? null : String.valueOf(old.get("ticketNo"));
+        String urg = normalizeUrgency(old.get("urgency") == null ? null : String.valueOf(old.get("urgency")));
         mapper.insertProblemV11(newId, ticketNo, "[重开] " + String.valueOf(old.get("title")),
             String.valueOf(old.get("category")), String.valueOf(old.get("channel")),
             String.valueOf(old.get("description")) + "\n重开原因：" + reason.trim(),
@@ -317,9 +334,10 @@ public class ProblemV11Service {
             old.get("device") == null ? null : String.valueOf(old.get("device")),
             old.get("customerId") == null ? null : String.valueOf(old.get("customerId")),
             isFlag(old.get("devicePending")) ? 1 : 0,
-            old.get("urgency") == null ? "normal" : String.valueOf(old.get("urgency")),
-            actor(), now, now.plusHours(2),
-            old.get("snapshotJson") == null ? null : String.valueOf(old.get("snapshotJson")), id);
+            urg,
+            actor(), now, null,
+            old.get("snapshotJson") == null ? null : String.valueOf(old.get("snapshotJson")), id,
+            "second_call", originNo);
         mapper.insertTransition(newId, "new", ProblemStateMachine.PENDING_ASSIGN, actor(), "reopen", "由 " + old.get("ticketNo") + " 重开");
         mapper.insertActivity(newId, actor(), "reopen", "由已闭环工单重开新单：" + reason.trim());
         Map<String, String> out = new LinkedHashMap<String, String>();
@@ -330,21 +348,21 @@ public class ProblemV11Service {
 
     @Transactional
     public Map<String, Object> forceDistribute() {
-        if (!hasAnyRole("ROLE_ADMIN", "ROLE_DISPATCHER")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有调度或管理员可执行一键强制平均分配");
-        }
+        requirePermission(Permissions.ACTION_ASSIGN_OTHERS, "只有调度或管理员可执行一键强制平均分配");
         List<Map<String, Object>> ready = accounts.readyAgents();
         if (ready == null || ready.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "当前没有处于就绪状态的在岗人员");
         }
         List<Map<String, Object>> pending = mapper.listPendingAssign();
+        LocalDateTime acceptedAt = LocalDateTime.now(BUSINESS_ZONE);
         int count = 0;
         for (int i = 0; i < pending.size(); i++) {
             Map<String, Object> item = pending.get(i);
             String ticketId = String.valueOf(item.get("id"));
             int ver = ((Number) item.get("version")).intValue();
             String assignee = String.valueOf(ready.get(i % ready.size()).get("username"));
-            if (mapper.assignOwnerAndState(ticketId, assignee, ProblemStateMachine.PROCESSING, ver) == 1) {
+            LocalDateTime slaDueAt = acceptedAt.plusMinutes(slaMinutesForProblem(item));
+            if (mapper.assignOwnerAndAccept(ticketId, assignee, ProblemStateMachine.PROCESSING, acceptedAt, slaDueAt, ver) == 1) {
                 mapper.insertTransition(ticketId, ProblemStateMachine.PENDING_ASSIGN, ProblemStateMachine.PROCESSING,
                     actor(), "force_distribute", "调度一键均分给 " + assignee);
                 mapper.insertActivity(ticketId, actor(), "force_distribute", "调度一键均分给 " + assignee);
@@ -400,8 +418,53 @@ public class ProblemV11Service {
         if (mapper.assignOwner(id, target, expectedVersion) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, VERSION_CONFLICT);
         }
+        mapper.markTicketKindFlow(id);
         mapper.insertOwnership(id, actor(), currentOwner, target, "handoff", why);
         mapper.insertActivity(id, actor(), "handoff", "由 " + currentOwner + " 交给 " + target + "：" + why);
+    }
+
+    /**
+     * 工作台行内修改工单信息（仅允许故障大类、紧急度、现象描述；禁止修改客户类型）。
+     */
+    @Transactional
+    public void updateFieldsV11(String id, String category, String urgency, String description,
+                                int expectedVersion, String requestId) {
+        if (replay(requestId, ProblemService.digest("v11-fields", id, String.valueOf(category),
+            String.valueOf(urgency), String.valueOf(description), String.valueOf(expectedVersion)), id)) {
+            return;
+        }
+        Map<String, Object> row = lockActive(id, expectedVersion);
+        requireProcessingActor(row);
+        Map<String, Object> full = mapper.findProblem(id);
+        String nextCategory = blankToNull(category) != null ? category.trim()
+            : String.valueOf(full.get("category"));
+        String nextUrgency = blankToNull(urgency) != null ? normalizeUrgency(urgency)
+            : normalizeUrgency(full.get("urgency") == null ? null : String.valueOf(full.get("urgency")));
+        String nextDesc = blankToNull(description) != null ? description.trim()
+            : String.valueOf(full.get("description"));
+        if (nextCategory.length() > 80) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "故障大类不能超过 80 字");
+        }
+        if (nextDesc.length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "现象描述不能超过 1000 字");
+        }
+        List<String> changed = new java.util.ArrayList<String>();
+        if (!nextCategory.equals(String.valueOf(full.get("category")))) {
+            changed.add("故障大类→" + nextCategory);
+        }
+        if (!nextUrgency.equals(String.valueOf(full.get("urgency")))) {
+            changed.add("紧急度→" + nextUrgency);
+        }
+        if (!nextDesc.equals(String.valueOf(full.get("description")))) {
+            changed.add("现象描述已更新");
+        }
+        if (changed.isEmpty()) {
+            return;
+        }
+        if (mapper.updateEditableFieldsV11(id, nextCategory, nextUrgency, nextDesc, expectedVersion) != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, VERSION_CONFLICT);
+        }
+        mapper.insertActivity(id, actor(), "edit_field", String.join("；", changed));
     }
 
     @Transactional
@@ -445,6 +508,16 @@ public class ProblemV11Service {
     @Transactional
     public void quickCloseV11(String id, String note, String evidenceSource, String evidence,
                               int expectedVersion, String requestId) {
+        quickCloseV11(id, note, evidenceSource, evidence, null, expectedVersion, requestId);
+    }
+
+    @Transactional
+    public void quickCloseV11(String id, String note, String evidenceSource, String evidence, String exemptReason,
+                              int expectedVersion, String requestId) {
+        String cleanExempt = blankToNull(exemptReason);
+        if (cleanExempt != null) {
+            requirePermission(Permissions.ACTION_EVIDENCE_EXEMPT, "仅管理员或调度可执行必传证据特殊豁免");
+        }
         String source = blankToNull(evidenceSource);
         if (source == null) {
             source = "platform";
@@ -461,7 +534,7 @@ public class ProblemV11Service {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写完结依据");
         }
         if (replay(requestId, ProblemService.digest("v11-quick-close", id, cleanNote, source, cleanEvidence,
-            String.valueOf(expectedVersion)), id)) {
+            String.valueOf(cleanExempt), String.valueOf(expectedVersion)), id)) {
             return;
         }
         Map<String, Object> row = lockActive(id, expectedVersion);
@@ -481,7 +554,8 @@ public class ProblemV11Service {
         if (mapper.changeState(id, ProblemStateMachine.PENDING_ACCEPT, expectedVersion) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, VERSION_CONFLICT);
         }
-        String detail = cleanNote + "（依据：" + cleanEvidence + "）";
+        String detail = cleanNote + "（依据：" + cleanEvidence + "）"
+            + (cleanExempt == null ? "" : "（必传证据特殊豁免：" + cleanExempt + "）");
         mapper.insertTransition(id, from, ProblemStateMachine.PENDING_ACCEPT, actor(), "quick_close", detail);
         mapper.insertActivity(id, actor(), "quick_close", "简单工单快通道提交待验收：" + detail);
     }
@@ -712,6 +786,43 @@ public class ProblemV11Service {
             case "onsite": return "上门排查";
             default: return disposal;
         }
+    }
+
+    private String normalizeUrgency(String urgency) {
+        String urgRaw = urgency == null ? "" : urgency.trim();
+        if ("normal".equals(urgRaw)) {
+            urgRaw = "medium";
+        }
+        String urg = urgRaw.isEmpty() ? "none" : urgRaw;
+        if (!URGENCIES.contains(urg)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "紧急度无效");
+        }
+        return urg;
+    }
+
+    private int slaMinutesForProblem(Map<String, Object> row) {
+        if (row != null && row.get("device") != null && devices != null) {
+            Map<String, Object> profile = devices.findBySn(String.valueOf(row.get("device")));
+            if (profile != null && profile.get("slaMinutes") instanceof Number) {
+                int mins = ((Number) profile.get("slaMinutes")).intValue();
+                if (mins > 0) {
+                    return mins;
+                }
+            }
+        }
+        return 120;
+    }
+
+    private String currentRole() {
+        Map<String, Object> acc = accounts == null ? null : accounts.find(actor());
+        if (acc != null && acc.get("role") != null) {
+            return String.valueOf(acc.get("role"));
+        }
+        return Permissions.primaryRoleFromAuthorities(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    private void requirePermission(String point, String message) {
+        Permissions.require(currentRole(), point, message);
     }
 
     private static String actor() {

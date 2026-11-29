@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface DeviceMapper {
@@ -61,4 +62,42 @@ public interface DeviceMapper {
                       @Param("mesBatch") String mesBatch, @Param("installedAt") String installedAt,
                       @Param("warrantyStatus") String warrantyStatus, @Param("warrantyUntil") String warrantyUntil,
                       @Param("simExpiresAt") String simExpiresAt, @Param("firmwareVersion") String firmwareVersion);
+
+    @Select("SELECT id, name, contact_name AS contactName, phone, address, customer_type AS customerType, sla_minutes AS slaMinutes "
+        + "FROM customer_profile WHERE id = #{id}")
+    Map<String, Object> findCustomer(@Param("id") String id);
+
+    @Update("UPDATE customer_profile SET name = #{value} WHERE id = #{id}")
+    int updateCustomerName(@Param("value") String value, @Param("id") String id);
+
+    @Update("UPDATE customer_profile SET contact_name = #{value} WHERE id = #{id}")
+    int updateCustomerContactName(@Param("value") String value, @Param("id") String id);
+
+    @Update("UPDATE customer_profile SET phone = #{value} WHERE id = #{id}")
+    int updateCustomerPhone(@Param("value") String value, @Param("id") String id);
+
+    @Update("UPDATE customer_profile SET address = #{value} WHERE id = #{id}")
+    int updateCustomerAddress(@Param("value") String value, @Param("id") String id);
+
+    @Insert("INSERT INTO profile_audit (target, target_kind, field_name, old_value, new_value, actor) "
+        + "VALUES (#{target}, 'customer', #{fieldName}, #{oldValue}, #{newValue}, #{actor})")
+    void insertProfileAudit(@Param("target") String target, @Param("fieldName") String fieldName,
+                            @Param("oldValue") String oldValue, @Param("newValue") String newValue,
+                            @Param("actor") String actor);
+
+    @Select("SELECT id, target, target_kind AS targetKind, field_name AS fieldName, "
+        + "old_value AS oldValue, new_value AS newValue, actor, changed_at AS changedAt "
+        + "FROM profile_audit WHERE target = #{target} ORDER BY changed_at DESC, id DESC LIMIT 50")
+    List<Map<String, Object>> listProfileAudit(@Param("target") String target);
+
+    @Insert("INSERT INTO device_change_request (sn, request_type, current_value, proposed_value, reason, status, applicant) "
+        + "VALUES (#{sn}, #{requestType}, #{currentValue}, #{proposedValue}, #{reason}, 'pending', #{applicant})")
+    void insertChangeRequest(@Param("sn") String sn, @Param("requestType") String requestType,
+                             @Param("currentValue") String currentValue, @Param("proposedValue") String proposedValue,
+                             @Param("reason") String reason, @Param("applicant") String applicant);
+
+    @Select("SELECT id, sn, request_type AS requestType, current_value AS currentValue, proposed_value AS proposedValue, "
+        + "reason, status, applicant, created_at AS createdAt "
+        + "FROM device_change_request WHERE sn = #{sn} ORDER BY created_at DESC, id DESC LIMIT 20")
+    List<Map<String, Object>> listChangeRequests(@Param("sn") String sn);
 }

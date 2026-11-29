@@ -40,6 +40,9 @@
         </button>
       </form>
     </div>
+    <p v-if="readonly" class="stage-note" style="margin-bottom:10px;">
+      当前为「全量工单只读查询」模式，支持按单号/SN/电话检索核对来电进度；派单改派请联系调度岗。
+    </p>
     <p v-if="narrowed" class="filter-note">当前筛选 {{ total }} 条。上方摘要和分段计数仍是全部问题单。</p>
     <div v-if="!items.length" class="empty-state">
       <svg class="empty-state__icon" viewBox="0 0 48 48" aria-hidden="true">
@@ -89,7 +92,7 @@
               <div class="updated">{{ updated(item.updatedAt).text }}</div>
               <div class="sub">{{ updated(item.updatedAt).year }}</div>
             </td>
-            <td><button type="button" :class="action(item).claim ? 'claim-btn' : 'text-action'" :disabled="busy" @click="runAction(item)">{{ action(item).label }}</button></td>
+            <td><button type="button" :class="!readonly && action(item).claim ? 'claim-btn' : 'text-action'" :disabled="busy" @click="runAction(item)">{{ readonly ? '查看' : action(item).label }}</button></td>
           </tr>
         </tbody>
       </table>
@@ -112,7 +115,7 @@
           <div class="owner" :class="{ unowned: unowned(item) }"><span>{{ unowned(item) ? '未认领' : item.owner }}</span></div>
           <div class="callback" :class="due(item).tone">{{ due(item).text }}</div>
         </div>
-        <div class="card-action"><button type="button" :class="action(item).claim ? 'claim-btn' : 'text-action'" :disabled="busy" @click="runAction(item)">{{ action(item).label }}</button></div>
+        <div class="card-action"><button type="button" :class="!readonly && action(item).claim ? 'claim-btn' : 'text-action'" :disabled="busy" @click="runAction(item)">{{ readonly ? '查看' : action(item).label }}</button></div>
       </article>
     </div>
     <footer v-if="total || items.length" class="pagination">
@@ -128,7 +131,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { BUCKET_LABELS, avatarTone, channelLabel, displayStatus, disposalLabel, duePresentation, escalationLabel, initial, isUnowned, kindLabel, orderNumber, rowAction, slaPresentation, stateCount, suspendLabel, updatedPresentation, visibleBuckets } from '../status'
+import { BUCKET_LABELS, avatarTone, channelLabel, displayStatus, disposalLabel, duePresentation, escalationLabel, initial, isUnowned, kindLabel, orderNumber, rowAction, slaPresentation, stateCount, suspendLabel, updatedPresentation, urgencyPresentation, visibleBuckets } from '../status'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -137,6 +140,7 @@ const props = defineProps({
   pageSize: { type: Number, default: 10 },
   hasNext: Boolean,
   busy: Boolean,
+  readonly: Boolean,
   filters: { type: Object, required: true },
   summary: { type: Object, default: null },
   categories: { type: Array, default: () => [] },
@@ -199,9 +203,11 @@ function badges(item) {
   if (Number(item.compromiseFlag || 0) === 1 || item.compromiseFlag === true) {
     list.push({ text: '妥协工单', tone: 'danger' })
   }
-  const sla = slaPresentation(item.slaDueAt, item.state)
+  const urg = urgencyPresentation(item.urgency)
+  list.push({ text: '紧急度:' + urg.label, tone: urg.tone })
+  const sla = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
   if (sla) {
-    list.push({ text: sla.text, tone: sla.overdue ? 'danger' : 'muted' })
+    list.push({ text: sla.text, tone: sla.overdue ? 'danger' : (sla.unaccepted ? 'neutral' : 'muted') })
   }
   return list
 }
@@ -227,6 +233,10 @@ function reset() {
   emitFilters('')
 }
 function runAction(item) {
+  if (props.readonly) {
+    emit('open', item.id)
+    return
+  }
   const next = rowAction(item)
   if (next.claim) emit('claim', item)
   else emit('open', item.id, next.id === 'view' ? '' : next.id)

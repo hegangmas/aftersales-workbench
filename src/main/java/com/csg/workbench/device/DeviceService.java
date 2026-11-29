@@ -95,6 +95,105 @@ public class DeviceService {
         return devices.listCustomers();
     }
 
+    /**
+     * B1：档案四类字段直改，保存即生效并写审计（对象、字段、旧值、新值、操作人、时间）。
+     * SN/型号/出厂/质保/SIM/程序版本均不允许直改。
+     */
+    @Transactional
+    public Map<String, Object> updateProfileField(String sn, String field, String value, String actor) {
+        String key = field == null ? "" : field.trim();
+        if (!("customerName".equals(key) || "contactName".equals(key)
+            || "customerPhone".equals(key) || "siteAddress".equals(key))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "该字段不支持直改，请走对应申请流程");
+        }
+        String v = value == null ? "" : value.trim();
+        if (v.isEmpty() || v.length() > 200) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "修改值不能为空且不超过 200 字");
+        }
+        if ("customerPhone".equals(key) && !v.matches("[0-9+\\-() ]{7,20}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "号码格式不正确");
+        }
+        Map<String, Object> device = devices.findBySn(sn == null ? "" : sn.trim());
+        if (device == null || device.get("customerId") == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到该桩的客户档案");
+        }
+        String customerId = String.valueOf(device.get("customerId"));
+        Map<String, Object> customer = devices.findCustomer(customerId);
+        if (customer == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到该桩的客户档案");
+        }
+        String oldKey = "customerName".equals(key) ? "name"
+            : "contactName".equals(key) ? "contactName"
+            : "customerPhone".equals(key) ? "phone" : "address";
+        String oldValue = customer.get(oldKey) == null ? "" : String.valueOf(customer.get(oldKey));
+        if (v.equals(oldValue)) {
+            Map<String, Object> noop = new LinkedHashMap<String, Object>();
+            noop.put("changed", Boolean.FALSE);
+            noop.put("value", v);
+            return noop;
+        }
+        if ("customerName".equals(key)) {
+            devices.updateCustomerName(v, customerId);
+        } else if ("contactName".equals(key)) {
+            devices.updateCustomerContactName(v, customerId);
+        } else if ("customerPhone".equals(key)) {
+            devices.updateCustomerPhone(v, customerId);
+        } else {
+            devices.updateCustomerAddress(v, customerId);
+        }
+        devices.insertProfileAudit(customerId, key, oldValue, v, actor);
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("changed", Boolean.TRUE);
+        out.put("value", v);
+        return out;
+    }
+
+    public List<Map<String, Object>> profileAudit(String customerId) {
+        if (customerId == null || customerId.trim().isEmpty()) {
+            return new ArrayList<Map<String, Object>>();
+        }
+        return devices.listProfileAudit(customerId.trim());
+    }
+
+    @Transactional
+    public Map<String, Object> submitChangeRequest(String sn, String requestType, String proposedValue,
+                                                   String reason, String applicant) {
+        String cleanSn = sn == null ? "" : sn.trim();
+        Map<String, Object> device = devices.findBySn(cleanSn);
+        if (device == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到该桩SN档案");
+        }
+        String type = requestType == null ? "" : requestType.trim();
+        if (!("rebind_sn".equals(type) || "warranty_dispute".equals(type))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "申请类型仅支持 SN换绑 或 质保异议");
+        }
+        String cleanProposed = proposedValue == null ? "" : proposedValue.trim();
+        if (cleanProposed.isEmpty() || cleanProposed.length() > 120) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写变更目标值（不超过120字）");
+        }
+        String cleanReason = reason == null ? "" : reason.trim();
+        if (cleanReason.isEmpty() || cleanReason.length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写申请说明（不超过500字）");
+        }
+        String currentVal = "rebind_sn".equals(type)
+            ? cleanSn
+            : String.valueOf(device.get("warrantyStatus") == null ? "" : device.get("warrantyStatus"))
+              + " / " + String.valueOf(device.get("warrantyUntil") == null ? "" : device.get("warrantyUntil"));
+        devices.insertChangeRequest(cleanSn, type, currentVal, cleanProposed, cleanReason, applicant);
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("sn", cleanSn);
+        out.put("requestType", type);
+        out.put("status", "pending");
+        return out;
+    }
+
+    public List<Map<String, Object>> listChangeRequests(String sn) {
+        if (sn == null || sn.trim().isEmpty()) {
+            return new ArrayList<Map<String, Object>>();
+        }
+        return devices.listChangeRequests(sn.trim());
+    }
+
     @Transactional
     public String createCustomerAndDevice(String name, String contactName, String phone, String projectCode,
                                           String projectName, String address, String customerType, int slaMinutes,

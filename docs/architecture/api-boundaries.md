@@ -23,7 +23,8 @@
 | `POST /api/v11/problems/{id}/assign` | 认领或指派承接 | `pending_assign` → `processing`；`target` 为空表示本人认领，指派他人仅限 `admin` / `dispatcher` |
 | `POST /api/v11/problems/{id}/dispatch` | 派单至智享乐装 | `processing` → `pending_callback`；校验非 `devicePending`，补全项目编号与预约时间并生成 `LZ-*` 外部单号 |
 | `POST /api/v11/problems/{id}/lezhuang-callback` | 智享乐装结构化回传 | 处理 `dispatched` / `accepted` / `arrived` / `completed`；检测状态回退异常并留痕；`completed` 时推进至 `pending_accept` 并同步旧件编号 |
-| `POST /api/v11/problems/{id}/accept` | 验收闭环或驳回 | `pending_accept` → `closed`（`approved=true`）或退回 `processing`（`approved=false`）；换装/换件工单未登记旧件禁止闭环 |
+| `POST /api/v11/problems/{id}/accept` | 验收闭环或驳回 | `pending_accept` → `closed`（`approved=true`）或退回 `processing`（`approved=false`）；换装/换件工单未登记旧件禁止闭环；支持可选 `exemptReason`（仅 `admin`/`dispatcher` 具备 `action.evidence-exempt` 权限点） |
+| `POST /api/v11/problems/{id}/fields` | 工作台行内修改工单字段 | 仅允许更新故障大类（联动 V3.0 9 类 SOP）、紧急度（5 档）与现象描述；写入 `edit_field` 活动留痕，禁止修改客户类型 |
 | `POST /api/v11/problems/{id}/cancel` | 取消工单 | 流转至终态 `cancelled`，需填写取消原因 |
 | `POST /api/v11/problems/{id}/reopen` | 已闭环重开新单 | 仅 `closed`（含兼容 `resolved`）终态可重开，生成关联 `reopened_from_id` 的新工单 |
 | `POST /api/v11/problems/force-distribute` | 调度一键均分 | 仅 `admin` / `dispatcher` 可调用，将 `pending_assign` 工单平均分配给 `ready` 在岗坐席 |
@@ -48,6 +49,9 @@
 | 方法与路径 | 说明 |
 | --- | --- |
 | `GET /api/devices/lookup` / `GET /api/devices/search` | 按桩 SN、手机号或项目编号检索设备与 4 源聚合档案（支持 `failSource=mes\|install\|400\|lezhuang` 模拟单源降级） |
+| `POST /api/devices/profile-field` | 客户 4 项基础字段直改并写 `profile_audit` 审计（仅允许 `customerName`/`contactName`/`customerPhone`/`siteAddress`，需 `action.device-edit` 权限点） |
+| `GET /api/devices/profile-audit` | 查询客户档案修改审计历史（`?customerId=...`） |
+| `POST /api/devices/change-requests` / `GET /api/devices/change-requests` | SN 换绑 / 质保异议轻量申请单落库与历史查询（`rebind_sn` / `warranty_dispute`） |
 | `GET /api/customers` | 查询客户与项目档案列表 |
 | `POST /api/customers` | 新增客户/项目与设备档案（仅 `admin` / `dispatcher`） |
 
@@ -64,7 +68,7 @@
 
 | 分组 | 方法与路径 | 说明 |
 | --- | --- | --- |
-| 会话与健康检查 | `GET /api/health`、`GET /api/session/csrf`、`POST /api/session/login`、`POST /api/session/logout`、`GET /api/session` | 登录鉴权、CSRF 令牌、当前登录用户与在岗状态 |
+| 会话与健康检查 | `GET /api/health`、`GET /api/session/csrf`、`POST /api/session/login`、`POST /api/session/logout`、`GET /api/session` | 登录鉴权、CSRF 令牌、当前登录用户、在岗状态与 `permissions` 权限点列表 |
 | 个人与在岗状态 | `GET /api/accounts/assignable`、`POST /api/accounts/duty`、`POST /api/accounts/{username}/duty`、`POST /api/accounts/password` | 可派单账号列表；本人或 `admin` / `dispatcher` 调整在岗状态（`ready` / `break` / `away`）；修改本人密码 |
 | 账号管理（仅管理员） | `GET /api/accounts`、`POST /api/accounts`、`POST /api/accounts/{username}/password`、`POST /api/accounts/{username}/status` | 严格校验 `ROLE_ADMIN`，支持建号、重置密码与启停用 |
 

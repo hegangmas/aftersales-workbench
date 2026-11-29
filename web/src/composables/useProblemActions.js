@@ -17,6 +17,7 @@ import {
   scheduleCallback,
   suspendProblem,
   triggerLezhuangCallback,
+  updateTicketFieldsV11,
   withdrawField
 } from '../api/workbench'
 
@@ -162,6 +163,10 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
     return runOnCurrent((id, version) => assessProblem(id, { ...form, expectedVersion: version }))
   }
 
+  function updateFields(form) {
+    return runOnCurrent((id, version) => updateTicketFieldsV11(id, { ...form, expectedVersion: version }))
+  }
+
   return {
     claim,
     bindDevice,
@@ -170,6 +175,7 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
     lzCallbackV11,
     acceptV11,
     reopenV11,
+    updateFields,
     saveNote,
     handoff,
     saveSchedule,

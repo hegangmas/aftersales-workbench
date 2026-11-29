@@ -121,6 +121,54 @@ class ProblemV11ServiceTest {
         assertFalse(list.get(0).containsKey("autoApprovalRules"));
     }
 
+    @Test
+    void createV11DefaultsUrgencyToNoneAndLeavesSlaNullUntilAccept() {
+        Map<String, Object> profile = new LinkedHashMap<String, Object>();
+        profile.put("customerId", "CUST-1");
+        profile.put("slaMinutes", Integer.valueOf(120));
+        when(devices.findBySn("SIM-AC-001")).thenReturn(profile);
+        when(mapper.currentSequence(anyString())).thenReturn(1);
+
+        service.createV11("SIM-AC-001", false, "无法启动", "插枪无响应", "400",
+            "", null, LocalDateTime.now(SHANGHAI).minusMinutes(5), "create-key-01");
+
+        verify(mapper).insertProblemV11(anyString(), anyString(), eq("无法启动"),
+            eq("无法充电·桩体"), eq("400"), eq("插枪无响应"),
+            eq(ProblemStateMachine.PENDING_ASSIGN), eq("early"), eq("SIM-AC-001"),
+            eq("CUST-1"), eq(0), eq("none"), eq("dispatcher"),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull(),
+            anyString(), org.mockito.ArgumentMatchers.isNull(), eq("new"), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void operatorCannotDispatchOrUseEvidenceExemption() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+            "agent", "unused", AuthorityUtils.createAuthorityList("ROLE_OPERATOR")));
+
+        ResponseStatusException dispErr = assertThrows(ResponseStatusException.class,
+            () -> service.dispatchToLezhuang(ID, false, false, "PRJ-01",
+                LocalDateTime.now(SHANGHAI).plusHours(2), "", 2, "op-disp-1"));
+        assertEquals(HttpStatus.FORBIDDEN, dispErr.getStatus());
+
+        ResponseStatusException exemptErr = assertThrows(ResponseStatusException.class,
+            () -> service.quickCloseV11(ID, "完成", "platform", "日志恢复", "客户拒拍照片", 2, "op-qc-1"));
+        assertEquals(HttpStatus.FORBIDDEN, exemptErr.getStatus());
+    }
+
+    @Test
+    void updateFieldsV11UpdatesCategoryAndUrgencyWithAuditActivity() {
+        when(mapper.lockProblem(ID)).thenReturn(row(ProblemStateMachine.PROCESSING, 4, "dispatcher"));
+        Map<String, Object> full = new LinkedHashMap<String, Object>();
+        full.put("category", "无法充电·桩体");
+        full.put("urgency", "none");
+        full.put("description", "原描述");
+        when(mapper.findProblem(ID)).thenReturn(full);
+        when(mapper.updateEditableFieldsV11(ID, "枪锁卡滞·枪头", "urgent", "原描述", 4)).thenReturn(1);
+
+        service.updateFieldsV11(ID, "枪锁卡滞·枪头", "urgent", null, 4, "fields-key-01");
+        verify(mapper).insertActivity(eq(ID), eq("dispatcher"), eq("edit_field"), anyString());
+    }
+
     private static Map<String, Object> row(String state, int version, String owner) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("state", state);

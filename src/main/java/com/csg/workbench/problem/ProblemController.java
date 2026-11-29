@@ -178,7 +178,7 @@ public class ProblemController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void quickClose(@PathVariable String id, @RequestHeader("Idempotency-Key") String requestId,
                            @Valid @RequestBody QuickCloseRequest request) {
-        v11.quickCloseV11(id, request.note, request.evidenceSource, request.evidence,
+        v11.quickCloseV11(id, request.note, request.evidenceSource, request.evidence, request.exemptReason,
             request.expectedVersion, requestId);
     }
 
@@ -262,6 +262,7 @@ public class ProblemController {
         @NotBlank(message = "请填写完结说明") @Size(max = 1000, message = "完结说明不能超过1000字") public String note;
         @Size(max = 20, message = "核验来源无效") public String evidenceSource;
         @NotBlank(message = "请填写完结依据") @Size(max = 1000, message = "完结依据不能超过1000字") public String evidence;
+        @Size(max = 500, message = "豁免原因不能超过500字") public String exemptReason;
     }
 
     public static class EscalateRequest extends Versioned {

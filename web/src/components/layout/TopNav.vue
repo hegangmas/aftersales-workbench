@@ -2,65 +2,25 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-brand">
-        <BrandLogo variant="teal" alt="松果" width="90px" />
+        <button
+          type="button"
+          class="icon-btn icon-btn--ghost sidebar-toggle-btn"
+          title="切换左侧导航"
+          aria-label="切换左侧导航"
+          @click="$emit('toggle-sidebar')"
+        >☰</button>
+        <BrandLogo variant="teal" alt="松果" width="84px" />
         <span class="topbar-brand-product">售后工单中台</span>
       </div>
 
-      <nav class="topbar-nav" aria-label="一级导航">
-        <button
-          v-if="canSee(role, 'workbench')"
-          type="button"
-          class="top-link"
-          :aria-current="navGroup === 'workbench' ? 'page' : undefined"
-          @click="handleAction('open-workbench')"
-        >工作台</button>
-
-        <button
-          v-if="canSee(role, 'tickets')"
-          type="button"
-          class="top-link"
-          :aria-current="navGroup === 'tickets' ? 'page' : undefined"
-          @click="handleAction('open-tickets')"
-        >工单</button>
-
-        <button
-          v-if="canSee(role, 'device')"
-          type="button"
-          class="top-link"
-          :aria-current="navGroup === 'device' ? 'page' : undefined"
-          @click="navigateTo('device')"
-        >设备</button>
-
-        <button
-          v-if="canSee(role, 'knowledge')"
-          type="button"
-          class="top-link"
-          :aria-current="navGroup === 'knowledge' ? 'page' : undefined"
-          @click="navigateTo('knowledge')"
-        >知识库</button>
-
-        <div v-if="canSeeAdminMenu" class="nav-dropdown" @click.stop>
-          <button
-            type="button"
-            class="top-link"
-            :class="{ active: navGroup === 'admin' }"
-            :aria-expanded="adminMenuOpen"
-            @click="toggleAdminMenu"
-          >管理 ▾</button>
-          <div v-if="adminMenuOpen" class="dropdown-panel" role="menu">
-            <button
-              v-for="item in visibleAdminMenus"
-              :key="item.key"
-              type="button"
-              class="dropdown-item"
-              :aria-current="view === item.key ? 'page' : undefined"
-              @click="openAdminMenu(item.key)"
-            >{{ item.label }}</button>
-          </div>
-        </div>
-      </nav>
-
       <div class="topbar-right">
+        <button
+          v-if="canSee(role, 'ticket-create')"
+          type="button"
+          class="btn primary btn-sm"
+          @click="$emit('navigate', 'device')"
+        >+ 新建工单</button>
+
         <button
           v-if="canSee(role, 'due')"
           type="button"
@@ -109,63 +69,38 @@
 <script setup>
 import { computed, ref } from 'vue'
 import BrandLogo from '../BrandLogo.vue'
-import { ADMIN_SUBMENUS, canSee } from '../../nav/menuConfig'
+import { canSee } from '../../nav/menuConfig'
 import { initial, roleLabel } from '../../status'
 
 const props = defineProps({
   account: { type: Object, required: true },
-  view: { type: String, required: true },
-  navGroup: { type: String, default: '' },
   dueCount: { type: Number, default: 0 },
   agentStatus: { type: String, default: 'ready' }
 })
 
 const emit = defineEmits([
-  'open-workbench',
-  'open-tickets',
+  'toggle-sidebar',
   'navigate',
-  'open-admin',
   'open-due',
   'update:agentStatus',
   'save-duty',
   'sign-out'
 ])
 
-const adminMenuOpen = ref(false)
 const userMenuOpen = ref(false)
-
 const role = computed(() => props.account?.role)
-const canSeeAdminMenu = computed(() => canSee(role.value, 'admin'))
-const visibleAdminMenus = computed(() => ADMIN_SUBMENUS.filter(item => canSee(role.value, item.key)))
 
 function closeMenus() {
-  adminMenuOpen.value = false
-  userMenuOpen.value = false
-}
-
-function toggleAdminMenu() {
-  adminMenuOpen.value = !adminMenuOpen.value
   userMenuOpen.value = false
 }
 
 function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value
-  adminMenuOpen.value = false
-}
-
-function handleAction(eventName) {
-  closeMenus()
-  emit(eventName)
 }
 
 function navigateTo(nextView) {
   closeMenus()
   emit('navigate', nextView)
-}
-
-function openAdminMenu(key) {
-  closeMenus()
-  emit('open-admin', key)
 }
 
 function openDueTeam() {

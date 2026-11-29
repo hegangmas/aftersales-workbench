@@ -1,18 +1,21 @@
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { emptyFilters } from './useBoardQueues'
 import {
   canSee,
-  defaultTicketTabForRole,
+  defaultViewForRole,
   guardViewForRole as guardRoleView
 } from '../nav/menuConfig'
 import { orderNumber } from '../status'
 
 const VALID_VIEWS = [
-  'tickets',
+  'dispatch',
+  'pool',
+  'mine',
   'device',
   'knowledge',
   'due',
   'security',
+  'denied',
   'admin-customers',
   'admin-sop',
   'admin-reports',
@@ -40,29 +43,19 @@ export function useAppRoute({
   showProblem,
   openProblem
 }) {
-  const view = ref('tickets')
-  const ticketTab = ref('pool')
+  const view = ref('pool')
   const devicePrefill = ref('')
-
-  const navGroup = computed(() => {
-    if (view.value === 'detail') return 'workbench'
-    if (view.value === 'tickets' || view.value === 'due') return 'tickets'
-    if (view.value === 'device') return 'device'
-    if (view.value === 'knowledge') return 'knowledge'
-    if (view.value.startsWith('admin-')) return 'admin'
-    return ''
-  })
 
   function guardViewForRole(reqView) {
     return guardRoleView(role.value, reqView)
   }
 
-  function applyDefaultTicketTab() {
-    ticketTab.value = defaultTicketTabForRole(account.value?.role)
+  function applyDefaultView() {
+    view.value = defaultViewForRole(account.value?.role)
   }
 
   function resetRoute() {
-    view.value = 'tickets'
+    view.value = 'pool'
   }
 
   function syncUrl(push = false) {
@@ -75,12 +68,22 @@ export function useAppRoute({
       params.set('problem', orderNumber(problem.value))
     } else {
       params.set('view', view.value)
-      if (view.value === 'tickets') params.set('tab', ticketTab.value)
     }
     const target = '?' + params.toString()
     if (location.search === target) return
     if (push) history.pushState(null, '', target)
     else history.replaceState(null, '', target)
+  }
+
+  async function loadViewData(targetView) {
+    if (targetView === 'mine') await loadMine(false)
+    else if (targetView === 'dispatch' || targetView === 'pool') await loadBoard()
+    else if (targetView === 'admin-customers') await loadCustomersList()
+    else if (targetView === 'admin-reports') await loadMonthlyReport()
+    else if (targetView === 'admin-accounts') {
+      await loadAccounts()
+      await refreshAssignees()
+    }
   }
 
   async function restoreRoute() {
@@ -90,23 +93,17 @@ export function useAppRoute({
       await showProblem(problemId, { fromPopState: true })
       return
     }
-    const reqView = params.get('view')
+    let reqView = params.get('view')
+    if (reqView === 'tickets') {
+      const legacyTab = params.get('tab')
+      reqView = ['dispatch', 'pool', 'mine'].includes(legacyTab) ? legacyTab : defaultViewForRole(role.value)
+    }
     if (reqView && VALID_VIEWS.includes(reqView)) {
       view.value = guardViewForRole(reqView)
     } else {
-      view.value = 'tickets'
+      view.value = defaultViewForRole(role.value)
     }
-    if (view.value === 'tickets') {
-      const t = params.get('tab')
-      if (['dispatch', 'pool', 'mine'].includes(t) && canSee(role.value, t)) {
-        ticketTab.value = t
-      }
-      if (ticketTab.value === 'mine') await loadMine(false)
-    } else if (view.value === 'admin-customers') {
-      await loadCustomersList()
-    } else if (view.value === 'admin-reports') {
-      await loadMonthlyReport()
-    }
+    await loadViewData(view.value)
     syncUrl(false)
   }
 
@@ -121,7 +118,7 @@ export function useAppRoute({
       syncUrl(true)
       return
     }
-    if (boardItems.value.length) {
+    if (boardItems.value.length && canSee(role.value, 'pool')) {
       openProblem(boardItems.value[0].id)
       return
     }
@@ -129,26 +126,13 @@ export function useAppRoute({
     syncUrl(true)
   }
 
-  function openTicketsRoot() {
-    closeMenus()
-    view.value = 'tickets'
-    syncUrl(true)
-    run(async () => {
-      await loadBoard()
-      if (ticketTab.value === 'mine') await loadMine(false)
-    })
-  }
-
-  function switchTicketTab(tab) {
-    ticketTab.value = tab
-    syncUrl(true)
-    if (tab === 'mine') run(() => loadMine(false))
-    else run(() => loadBoard())
-  }
-
   function openPoolWithBucket(bucket) {
-    view.value = 'tickets'
-    ticketTab.value = 'pool'
+    if (!canSee(role.value, 'pool')) {
+      view.value = 'denied'
+      syncUrl(true)
+      return
+    }
+    view.value = 'pool'
     boardFilters.value = { ...emptyFilters(), bucket: bucket || '' }
     boardCursors.value = [null]
     boardPage.value = 0
@@ -158,22 +142,18 @@ export function useAppRoute({
 
   function showNav(next) {
     closeMenus()
-    view.value = guardViewForRole(next)
+    const resolved = guardViewForRole(next)
+    view.value = resolved
     syncUrl(true)
+    return run(() => loadViewData(resolved))
   }
 
   function showAdmin(next) {
     closeMenus()
-    view.value = guardViewForRole(next)
+    const resolved = guardViewForRole(next)
+    view.value = resolved
     syncUrl(true)
-    if (view.value === 'admin-customers') run(loadCustomersList)
-    else if (view.value === 'admin-reports') run(loadMonthlyReport)
-    else if (view.value === 'admin-accounts') {
-      run(async () => {
-        await loadAccounts()
-        await refreshAssignees()
-      })
-    }
+    return run(() => loadViewData(resolved))
   }
 
   function jumpToDevice(sn) {
@@ -183,30 +163,36 @@ export function useAppRoute({
 
   function openDue(scope) {
     closeMenus()
+    if (!canSee(role.value, 'due')) {
+      view.value = 'denied'
+      syncUrl(true)
+      return
+    }
     dueScope.value = scope === 'mine' ? 'mine' : 'team'
     view.value = 'due'
-    syncUrl()
+    syncUrl(true)
     return run(() => loadDue(false))
+  }
+
+  function backToHomeList() {
+    showNav(defaultViewForRole(role.value))
   }
 
   return {
     view,
-    ticketTab,
     devicePrefill,
-    navGroup,
     guardViewForRole,
-    applyDefaultTicketTab,
+    applyDefaultView,
     resetRoute,
     syncUrl,
     restoreRoute,
     handlePopState,
     openWorkbenchTab,
-    openTicketsRoot,
-    switchTicketTab,
     openPoolWithBucket,
     showNav,
     showAdmin,
     jumpToDevice,
-    openDue
+    openDue,
+    backToHomeList
   }
 }

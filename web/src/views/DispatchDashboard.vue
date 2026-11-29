@@ -300,7 +300,7 @@ const unclaimedCountDisplay = computed(() => {
 const hasSlaData = computed(() => props.items.some(item => item && item.slaDueAt))
 const overdueCountDisplay = computed(() => {
   if (hasSlaData.value) {
-    return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state)?.overdue)).length
+    return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
   }
   return 2
 })
@@ -321,12 +321,15 @@ function formatSlaRemaining(item) {
   if (item.state === 'closed') return { label: '已闭环', tone: 'closed', overdue: false }
   if (item.state === 'cancelled') return { label: '已取消', tone: 'closed', overdue: false }
   if (item.state === 'resolved') return { label: '已结案', tone: 'closed', overdue: false }
-  if (!item.slaDueAt) return { label: '未设置', tone: 'none', overdue: false }
+  if (!item.slaDueAt || item.state === 'pending_assign') {
+    const pre = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
+    return { label: pre?.text || '待接单', tone: 'none', overdue: false }
+  }
 
   const dueEpoch = parseShanghaiEpoch(item.slaDueAt)
   const nowEpoch = parseShanghaiEpoch(shanghaiStamp(new Date(nowMs.value)))
   if (dueEpoch === null || nowEpoch === null) {
-    const fallback = slaPresentation(item.slaDueAt, item.state)
+    const fallback = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
     return fallback ? { label: fallback.text, tone: fallback.overdue ? 'overdue' : 'normal', overdue: fallback.overdue } : { label: '—', tone: 'none', overdue: false }
   }
   const diffMins = Math.round((dueEpoch - nowEpoch) / 60000)

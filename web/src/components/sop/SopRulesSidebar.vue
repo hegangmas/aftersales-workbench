@@ -21,8 +21,8 @@
 
         <div class="required-evidence-block">
           <div class="sub-head">
-            <h3>所需证据清单</h3>
-            <span class="tag num">{{ readonlyEvidenceList.length }} 项要求</span>
+            <h3>必填上传材料（与工单同源）</h3>
+            <span class="tag num">{{ readonlyEvidenceList.length }} 项必传</span>
           </div>
 
           <ul v-if="readonlyEvidenceList.length" class="evidence-checklist">
@@ -33,7 +33,7 @@
             >
               <div class="evidence-item-top">
                 <strong>{{ item.label }}</strong>
-                <span class="tag tag--brand">建议必传</span>
+                <span class="tag tag--brand">必传</span>
               </div>
               <small>{{ item.tip }}</small>
             </li>

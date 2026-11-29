@@ -108,11 +108,10 @@ public class AccountController {
     }
 
     private static void requireAdmin(Authentication authentication) {
-        boolean admin = authentication.getAuthorities().stream()
-            .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
-        if (!admin) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "没有权限管理账号");
-        }
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(authentication),
+            com.csg.workbench.auth.Permissions.ACTION_ACCOUNT_MANAGE,
+            "没有权限管理账号");
     }
 
     public static class CreateAccount {

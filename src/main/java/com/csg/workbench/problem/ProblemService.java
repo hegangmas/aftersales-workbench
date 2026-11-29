@@ -2,14 +2,19 @@ package com.csg.workbench.problem;
 
 import com.csg.workbench.account.AccountMapper;
 import com.csg.workbench.account.AccountService;
+import com.csg.workbench.auth.Permissions;
 import com.csg.workbench.device.DeviceService;
+import com.csg.workbench.sop.SopService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Timestamp;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -54,11 +60,18 @@ public class ProblemService {
     private final ProblemMapper mapper;
     private final DeviceService devices;
     private final AccountMapper accounts;
+    private final SopService sops;
 
-    public ProblemService(ProblemMapper mapper, DeviceService devices, AccountMapper accounts) {
+    @Autowired
+    public ProblemService(ProblemMapper mapper, DeviceService devices, AccountMapper accounts, SopService sops) {
         this.mapper = mapper;
         this.devices = devices;
         this.accounts = accounts;
+        this.sops = sops;
+    }
+
+    public ProblemService(ProblemMapper mapper, DeviceService devices, AccountMapper accounts) {
+        this(mapper, devices, accounts, null);
     }
 
     @Transactional
@@ -119,15 +132,39 @@ public class ProblemService {
     public Map<String, Object> detail(String id) {
         id = resolveReference(id);
         Map<String, Object> problem = requireProblem(id);
+        // A2：工程师仅可查看本人负责的工单（数据域隔离在接口层）
+        if ("engineer".equals(currentRole())) {
+            String owner = problem.get("owner") == null ? "" : String.valueOf(problem.get("owner"));
+            if (!actor().equals(owner)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "工程师仅可查看本人负责的工单");
+            }
+        }
+        problem.put("currentActor", actor());
         problem.put("pendingFollowup", mapper.pending(id, LocalDateTime.now(BUSINESS_ZONE)));
-        problem.put("fieldOrders", mapper.fieldOrdersDetailed(id));
+        List<Map<String, Object>> fieldOrders = mapper.fieldOrdersDetailed(id);
+        problem.put("fieldOrders", fieldOrders);
         problem.put("callbackResults", mapper.callbackResults(id));
-        problem.put("activities", mapper.listActivities(id));
-        problem.put("ownershipEvents", mapper.ownershipEvents(id));
+        List<Map<String, Object>> activities = mapper.listActivities(id);
+        problem.put("activities", activities);
+        List<Map<String, Object>> ownershipEvents = mapper.ownershipEvents(id);
+        problem.put("ownershipEvents", ownershipEvents);
         problem.put("evidences", mapper.listEvidences(id));
         problem.put("transitions", mapper.listTransitions(id));
         problem.put("assessments", mapper.listAssessments(id));
-        problem.put("sop", SopCatalog.forCategory(problem.get("category") == null ? null : String.valueOf(problem.get("category"))));
+        String cat = problem.get("category") == null ? null : String.valueOf(problem.get("category"));
+        Map<String, Object> publishedSop = sops == null ? null : sops.findKnowledgeByCategory(cat);
+        problem.put("sop", (publishedSop == null || publishedSop.isEmpty()) ? SopCatalog.forCategory(cat) : publishedSop);
+
+        String sn = problem.get("device") == null ? null : String.valueOf(problem.get("device")).trim();
+        if (sn != null && !sn.isEmpty()) {
+            problem.put("lastRepairSummary", mapper.findLastRepairBySn(sn, id));
+            problem.put("openRelatedTickets", mapper.findOpenBySn(sn, id));
+        } else {
+            problem.put("lastRepairSummary", null);
+            problem.put("openRelatedTickets", Collections.emptyList());
+        }
+        problem.put("dispatchToAcceptSeconds", computeDispatchToAcceptSeconds(problem.get("createdAt"), problem.get("acceptedAt")));
+        problem.put("handoffSummary", buildHandoffSummary(problem, ownershipEvents, activities));
         return problem;
     }
 
@@ -191,21 +228,37 @@ public class ProblemService {
         Long number = text.isEmpty() ? null : shortNumber(text);
         LocalDateTime cursorAt = null;
         String cursorId = null;
+        String cursorSla = null;
+        boolean cursorPaged = false;
         if (cursor != null && !cursor.trim().isEmpty()) {
-            String[] parts = cursor.split("\\|", 2);
-            if (parts.length != 2 || parts[1].isEmpty() || parts[1].length() > 36) {
+            String[] parts = cursor.split("\\|", 3);
+            if (parts.length != 3 || parts[2].isEmpty() || parts[2].length() > 36) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
             }
+            cursorPaged = true;
+            if (!"-".equals(parts[0])) {
+                try {
+                    cursorSla = LocalDateTime.parse(parts[0]).toString();
+                } catch (DateTimeException invalid) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
+                }
+            }
             try {
-                cursorAt = LocalDateTime.parse(parts[0]);
+                cursorAt = LocalDateTime.parse(parts[1]);
             } catch (DateTimeException invalid) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "分页参数无效");
             }
-            cursorId = parts[1];
+            cursorId = parts[2];
         }
         List<Map<String, Object>> rows = mapper.boardPage(stateFilter, ownerMode, ownerValue, categoryFilter,
-            kindFilter, bucketFilter, like, number, cursorAt, cursorId, size + 1);
+            kindFilter, bucketFilter, like, number, cursorAt, cursorId, cursorPaged ? Boolean.TRUE : null, cursorSla, size + 1);
         Map<String, Object> body = page(rows, size, "updatedAt", "id");
+        if (Boolean.TRUE.equals(body.get("hasMore")) && rows.size() > size) {
+            Map<String, Object> last = rows.get(size - 1);
+            Object lastSla = last.get("slaDueAt");
+            String slaKey = lastSla == null ? "-" : String.valueOf(lastSla).replace(' ', 'T');
+            body.put("nextCursor", slaKey + "|" + String.valueOf(last.get("updatedAt")).replace(' ', 'T') + "|" + last.get("id"));
+        }
         body.put("total", Integer.valueOf(mapper.boardCount(stateFilter, ownerMode, ownerValue,
             categoryFilter, kindFilter, bucketFilter, like, number)));
         body.put("categories", mapper.categories());
@@ -236,6 +289,13 @@ public class ProblemService {
         states.put("resolved", Integer.valueOf(resolved));
         states.put("answered", Integer.valueOf(answered));
         states.put("referred", Integer.valueOf(referred));
+        states.put("pending_assign", Integer.valueOf(countOf(counts, "pendingAssignCount")));
+        states.put("processing", Integer.valueOf(countOf(counts, "processingCount")));
+        states.put("suspended", Integer.valueOf(countOf(counts, "suspendedCount")));
+        states.put("pending_callback", Integer.valueOf(countOf(counts, "pendingCallbackCount")));
+        states.put("pending_accept", Integer.valueOf(countOf(counts, "pendingAcceptCount")));
+        states.put("closed", Integer.valueOf(countOf(counts, "closedCount")));
+        states.put("cancelled", Integer.valueOf(countOf(counts, "cancelledCount")));
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         String actor = actor();
         Map<String, Object> summary = new LinkedHashMap<String, Object>();
@@ -850,6 +910,82 @@ public class ProblemService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "问题单不存在");
         }
         return id;
+    }
+
+    private static Long computeDispatchToAcceptSeconds(Object createdAtObj, Object acceptedAtObj) {
+        LocalDateTime created = toLocalDateTime(createdAtObj);
+        LocalDateTime accepted = toLocalDateTime(acceptedAtObj);
+        if (created == null || accepted == null) {
+            return null;
+        }
+        long sec = Duration.between(created, accepted).getSeconds();
+        return Long.valueOf(Math.max(0L, sec));
+    }
+
+    private static LocalDateTime toLocalDateTime(Object value) {
+        if (value instanceof LocalDateTime) {
+            return (LocalDateTime) value;
+        }
+        if (value instanceof Timestamp) {
+            return ((Timestamp) value).toLocalDateTime();
+        }
+        if (value instanceof String) {
+            try {
+                return LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
+            } catch (DateTimeException ignore) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private Map<String, Object> buildHandoffSummary(Map<String, Object> problem,
+                                                      List<Map<String, Object>> ownershipEvents,
+                                                      List<Map<String, Object>> activities) {
+        String currentOwner = problem.get("owner") == null ? "" : String.valueOf(problem.get("owner"));
+        String originTicketNo = problem.get("originTicketNo") == null ? null : String.valueOf(problem.get("originTicketNo"));
+        String previousOwner = null;
+        if (ownershipEvents != null) {
+            for (int i = ownershipEvents.size() - 1; i >= 0; i--) {
+                Map<String, Object> ev = ownershipEvents.get(i);
+                String action = String.valueOf(ev.get("action"));
+                String fromOwner = ev.get("fromOwner") == null ? "" : String.valueOf(ev.get("fromOwner"));
+                if ("handoff".equals(action) && !fromOwner.isEmpty() && !"early".equals(fromOwner) && !fromOwner.equals(currentOwner)) {
+                    previousOwner = fromOwner;
+                    break;
+                }
+            }
+        }
+        if (previousOwner == null && (originTicketNo == null || originTicketNo.isEmpty())) {
+            return null;
+        }
+        String lastNode = "流转交接";
+        String conclusion = "";
+        if (activities != null && !activities.isEmpty()) {
+            for (int i = activities.size() - 1; i >= 0; i--) {
+                Map<String, Object> act = activities.get(i);
+                String action = String.valueOf(act.get("action"));
+                if ("handoff".equals(action) || "lezhuang_callback".equals(action) || "assessment".equals(action) || "followup".equals(action)) {
+                    lastNode = action;
+                    conclusion = act.get("note") == null ? "" : String.valueOf(act.get("note"));
+                    break;
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("previousOwner", previousOwner == null ? "历史经办人" : previousOwner);
+        out.put("lastNode", lastNode);
+        out.put("conclusion", conclusion);
+        out.put("originTicketNo", originTicketNo);
+        return out;
+    }
+
+    private String currentRole() {
+        Map<String, Object> acc = accounts == null ? null : accounts.find(actor());
+        if (acc != null && acc.get("role") != null) {
+            return String.valueOf(acc.get("role"));
+        }
+        return Permissions.primaryRoleFromAuthorities(SecurityContextHolder.getContext().getAuthentication());
     }
 
     private Map<String, Object> requireProblem(String id) {

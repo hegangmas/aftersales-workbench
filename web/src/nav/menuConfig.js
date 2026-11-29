@@ -12,46 +12,70 @@ export const INTERNAL_ROLES = ['admin', 'dispatcher', 'operator', 'engineer', 'q
 export const EXTERNAL_ROLES = ['provider', 'oem']
 export const ADMIN_MENU_ROLES = ['admin', 'dispatcher', 'quality']
 
-export const PRIMARY_MENUS = [
-  { key: 'workbench', label: '工作台' },
-  { key: 'tickets', label: '工单' },
-  { key: 'device', label: '设备' },
-  { key: 'knowledge', label: '知识库' },
-  { key: 'admin', label: '管理' }
-]
-
-export const TICKET_TABS = [
-  { key: 'dispatch', label: '调度大屏' },
-  { key: 'pool', label: '统一工单池' },
-  { key: 'mine', label: '我的待办' }
+export const WORK_MENUS = [
+  { key: 'dispatch', label: '调度大屏', icon: 'dashboard' },
+  { key: 'pool', label: '统一工单池', operatorLabel: '全量工单查询', icon: 'pool' },
+  { key: 'mine', label: '我的待办', icon: 'mine' },
+  { key: 'workbench', label: '受理工作台', icon: 'workbench' },
+  { key: 'device', label: '设备档案', icon: 'device' },
+  { key: 'knowledge', label: '知识库 SOP', icon: 'knowledge' }
 ]
 
 export const ADMIN_SUBMENUS = [
-  { key: 'admin-customers', label: '客户与项目' },
-  { key: 'admin-sop', label: 'SOP 与规则' },
-  { key: 'admin-reports', label: '指标与报表' },
-  { key: 'admin-accounts', label: '权限与配置' }
+  { key: 'admin-customers', label: '客户与项目', icon: 'customers' },
+  { key: 'admin-sop', label: 'SOP 与规则', icon: 'sop' },
+  { key: 'admin-reports', label: '指标与报表', icon: 'reports' },
+  { key: 'admin-accounts', label: '权限与配置', icon: 'accounts' }
 ]
 
-const COMMON_EXTERNAL_KEYS = ['tickets', 'pool', 'mine', 'knowledge', 'security']
-const COMMON_INTERNAL_KEYS = [
-  ...COMMON_EXTERNAL_KEYS,
-  'internal',
-  'workbench',
-  'device',
-  'dispatch',
-  'ticket-create',
-  'due',
-  'duty-status'
-]
-const MANAGER_SUBMENU_KEYS = ['admin', 'admin-customers', 'admin-sop', 'admin-reports']
+const COMMON_EXTERNAL_KEYS = ['pool', 'mine', 'knowledge', 'security']
+const COMMON_FIELD_INTERNAL = ['internal', 'workbench', 'knowledge', 'due', 'duty-status', 'security']
 
 export const ROLE_VISIBILITY = {
-  admin: [...COMMON_INTERNAL_KEYS, ...MANAGER_SUBMENU_KEYS, 'admin-accounts'],
-  dispatcher: [...COMMON_INTERNAL_KEYS, ...MANAGER_SUBMENU_KEYS],
-  operator: [...COMMON_INTERNAL_KEYS],
-  engineer: [...COMMON_INTERNAL_KEYS],
-  quality: [...COMMON_INTERNAL_KEYS, ...MANAGER_SUBMENU_KEYS],
+  admin: [
+    ...COMMON_FIELD_INTERNAL,
+    'dispatch',
+    'pool',
+    'mine',
+    'device',
+    'ticket-create',
+    'admin',
+    'admin-customers',
+    'admin-sop',
+    'admin-reports',
+    'admin-accounts'
+  ],
+  dispatcher: [
+    ...COMMON_FIELD_INTERNAL,
+    'dispatch',
+    'pool',
+    'mine',
+    'device',
+    'ticket-create',
+    'admin',
+    'admin-customers',
+    'admin-reports'
+  ],
+  operator: [
+    ...COMMON_FIELD_INTERNAL,
+    'pool',
+    'mine',
+    'device',
+    'ticket-create'
+  ],
+  engineer: [
+    ...COMMON_FIELD_INTERNAL,
+    'mine'
+  ],
+  quality: [
+    ...COMMON_FIELD_INTERNAL,
+    'pool',
+    'mine',
+    'device',
+    'admin',
+    'admin-sop',
+    'admin-reports'
+  ],
   provider: [...COMMON_EXTERNAL_KEYS],
   oem: [...COMMON_EXTERNAL_KEYS]
 }
@@ -63,17 +87,31 @@ export function canSee(role, key) {
   return allowed.includes(key)
 }
 
+export function menuLabelForRole(item, role) {
+  if (!item) return ''
+  if (role === 'operator' && item.operatorLabel) {
+    return item.operatorLabel
+  }
+  return item.label
+}
+
+export function defaultViewForRole(role) {
+  if (role === 'admin' || role === 'dispatcher') return 'dispatch'
+  if (role === 'engineer' || role === 'operator' || role === 'provider') return 'mine'
+  return 'pool'
+}
+
 export function defaultTicketTabForRole(role) {
-  if (role === 'dispatcher') return 'dispatch'
-  if (role === 'engineer' || role === 'provider') return 'mine'
+  if (role === 'dispatcher' || role === 'admin') return 'dispatch'
+  if (role === 'engineer' || role === 'provider' || role === 'operator') return 'mine'
   return 'pool'
 }
 
 export function guardViewForRole(role, reqView) {
-  if (!reqView) return 'tickets'
-  if (reqView === 'tickets' || reqView === 'knowledge' || reqView === 'security') {
+  if (!reqView) return defaultViewForRole(role)
+  if (reqView === 'knowledge' || reqView === 'security') {
     return reqView
   }
   if (canSee(role, reqView)) return reqView
-  return 'tickets'
+  return 'denied'
 }

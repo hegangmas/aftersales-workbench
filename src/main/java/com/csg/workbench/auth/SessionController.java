@@ -25,12 +25,14 @@ public class SessionController {
     }
 
     @GetMapping
-    public Map<String, String> current(Principal principal) {
+    public Map<String, Object> current(Principal principal) {
         Map<String, Object> acc = accounts.find(principal.getName());
-        Map<String, String> body = new LinkedHashMap<String, String>();
+        String role = acc == null ? "" : String.valueOf(acc.get("role"));
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("username", principal.getName());
-        body.put("role", acc == null ? "" : String.valueOf(acc.get("role")));
+        body.put("role", role);
         body.put("dutyStatus", acc != null && acc.get("dutyStatus") != null ? String.valueOf(acc.get("dutyStatus")) : "ready");
+        body.put("permissions", Permissions.forRole(role));
         return body;
     }
 }

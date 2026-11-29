@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 public class SopController {
@@ -30,14 +29,20 @@ public class SopController {
 
     @GetMapping("/api/admin/sops")
     public List<Map<String, Object>> adminList(Authentication authentication) {
-        requireRuleEditor(authentication);
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(authentication),
+            com.csg.workbench.auth.Permissions.PAGE_SOP_ADMIN,
+            "只有管理员或质量人员可以查看 SOP 与审批规则配置");
         return sops.listAdminEntries();
     }
 
     @PostMapping("/api/admin/sops")
     @ResponseStatus(HttpStatus.CREATED)
     public void save(Authentication authentication, @Valid @RequestBody SaveSopRequest req) {
-        requireRuleEditor(authentication);
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(authentication),
+            com.csg.workbench.auth.Permissions.ACTION_SOP_EDIT,
+            "只有管理员或质量人员可以维护 SOP 与审批规则");
         sops.saveDraft(req.category, req.title, req.version, req.evidenceMode,
             req.customerSteps, req.onsiteSteps, req.requiredEvidence, req.gradeHint,
             req.gradeThresholds, req.autoApprovalRules, Boolean.TRUE.equals(req.publishNow),
@@ -47,16 +52,11 @@ public class SopController {
     @PostMapping("/api/admin/sops/{id}/publish")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void publish(Authentication authentication, @PathVariable long id) {
-        requireRuleEditor(authentication);
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(authentication),
+            com.csg.workbench.auth.Permissions.ACTION_SOP_EDIT,
+            "只有管理员或质量人员可以发布 SOP");
         sops.publish(id, authentication.getName());
-    }
-
-    private static void requireRuleEditor(Authentication auth) {
-        boolean allowed = auth.getAuthorities().stream().anyMatch(a ->
-            "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_QUALITY".equals(a.getAuthority()));
-        if (!allowed) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有管理员或质量人员可以维护 SOP 与审批规则");
-        }
     }
 
     public static class SaveSopRequest {

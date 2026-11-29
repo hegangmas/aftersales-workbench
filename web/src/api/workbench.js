@@ -66,6 +66,10 @@ export const lookupDevice = (query, failSource) => {
   if (failSource) qs.set('failSource', failSource)
   return request('/devices/search?' + qs.toString())
 }
+export const updateProfileField = (sn, field, value) => request('/devices/profile-field', { sn, field, value })
+export const fetchProfileAudit = customerId => request('/devices/profile-audit?customerId=' + encodeURIComponent(customerId))
+export const submitDeviceChangeRequest = form => request('/devices/change-requests', form)
+export const listDeviceChangeRequests = sn => request('/devices/change-requests?sn=' + encodeURIComponent(sn))
 export const listCustomers = () => request('/customers')
 export const createCustomer = form => request('/customers', form)
 export const listKnowledgeSops = () => request('/knowledge/sops')
@@ -82,6 +86,7 @@ export const triggerLezhuangCallback = (id, form) => request('/v11/problems/' + 
 export const acceptProblemV11 = (id, form) => request('/v11/problems/' + encodeURIComponent(id) + '/accept', form, requestKey())
 export const cancelProblemV11 = (id, reason, expectedVersion) => request('/v11/problems/' + encodeURIComponent(id) + '/cancel', { reason, expectedVersion }, requestKey())
 export const reopenProblemV11 = (id, reason) => request('/v11/problems/' + encodeURIComponent(id) + '/reopen', { reason }, requestKey())
+export const updateTicketFieldsV11 = (id, form) => request('/v11/problems/' + encodeURIComponent(id) + '/fields', form, requestKey())
 export const forceDistributeV11 = () => request('/v11/problems/force-distribute', {})
 export const fetchMonthlyReport = () => request('/reports/monthly')
 export const createProblem = form => request('/problems', form, requestKey())

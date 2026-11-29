@@ -4,28 +4,23 @@ import {
   ADMIN_SUBMENUS,
   ALL_ROLES,
   EXTERNAL_ROLES,
-  INTERNAL_ROLES,
-  PRIMARY_MENUS,
   ROLE_VISIBILITY,
-  TICKET_TABS,
+  WORK_MENUS,
   canSee,
-  defaultTicketTabForRole,
-  guardViewForRole
+  defaultViewForRole,
+  guardViewForRole,
+  menuLabelForRole
 } from './menuConfig'
 
-describe('menuConfig structure invariants (AGENTS.md V1.1)', () => {
-  it('declares fixed 5 primary menus, 3 ticket tabs, 4 admin submenus, and 7 roles', () => {
-    expect(PRIMARY_MENUS.map(item => item.label)).toEqual([
-      '工作台',
-      '工单',
-      '设备',
-      '知识库',
-      '管理'
-    ])
-    expect(TICKET_TABS.map(item => item.label)).toEqual([
-      '调度大屏',
-      '统一工单池',
-      '我的待办'
+describe('menuConfig structure invariants (V1.2 left nav)', () => {
+  it('declares flattened work menus, 4 admin submenus, and 7 roles', () => {
+    expect(WORK_MENUS.map(item => item.key)).toEqual([
+      'dispatch',
+      'pool',
+      'mine',
+      'workbench',
+      'device',
+      'knowledge'
     ])
     expect(ADMIN_SUBMENUS.map(item => item.label)).toEqual([
       '客户与项目',
@@ -46,26 +41,33 @@ describe('menuConfig structure invariants (AGENTS.md V1.1)', () => {
   })
 })
 
-describe('7-role visibility matrix', () => {
-  it('allows internal roles to see workbench, device, dispatch, ticket-create, and internal controls', () => {
-    for (const role of INTERNAL_ROLES) {
-      expect(canSee(role, 'workbench')).toBe(true)
-      expect(canSee(role, 'tickets')).toBe(true)
-      expect(canSee(role, 'device')).toBe(true)
-      expect(canSee(role, 'knowledge')).toBe(true)
-      expect(canSee(role, 'dispatch')).toBe(true)
-      expect(canSee(role, 'pool')).toBe(true)
-      expect(canSee(role, 'mine')).toBe(true)
-      expect(canSee(role, 'ticket-create')).toBe(true)
-      expect(canSee(role, 'due')).toBe(true)
-      expect(canSee(role, 'duty-status')).toBe(true)
-      expect(canSee(role, 'internal')).toBe(true)
-    }
+describe('7-role visibility matrix (A1/A2/E1)', () => {
+  it('hides dispatch dashboard and admin from operator, and shows readonly pool label', () => {
+    expect(canSee('operator', 'dispatch')).toBe(false)
+    expect(canSee('operator', 'admin')).toBe(false)
+    expect(canSee('operator', 'pool')).toBe(true)
+    expect(canSee('operator', 'mine')).toBe(true)
+    expect(canSee('operator', 'workbench')).toBe(true)
+    expect(canSee('operator', 'device')).toBe(true)
+    expect(canSee('operator', 'knowledge')).toBe(true)
+    const poolItem = WORK_MENUS.find(m => m.key === 'pool')
+    expect(menuLabelForRole(poolItem, 'operator')).toBe('全量工单查询')
+    expect(menuLabelForRole(poolItem, 'dispatcher')).toBe('统一工单池')
+  })
+
+  it('restricts engineer strictly to mine, workbench, knowledge, due and duty-status', () => {
+    expect(canSee('engineer', 'mine')).toBe(true)
+    expect(canSee('engineer', 'workbench')).toBe(true)
+    expect(canSee('engineer', 'knowledge')).toBe(true)
+    expect(canSee('engineer', 'dispatch')).toBe(false)
+    expect(canSee('engineer', 'pool')).toBe(false)
+    expect(canSee('engineer', 'device')).toBe(false)
+    expect(canSee('engineer', 'ticket-create')).toBe(false)
+    expect(canSee('engineer', 'admin')).toBe(false)
   })
 
   it('strictly hides workbench, device, admin, dispatch, +新建工单 and internal controls from provider and oem', () => {
     for (const role of EXTERNAL_ROLES) {
-      expect(canSee(role, 'tickets')).toBe(true)
       expect(canSee(role, 'pool')).toBe(true)
       expect(canSee(role, 'mine')).toBe(true)
       expect(canSee(role, 'knowledge')).toBe(true)
@@ -74,10 +76,6 @@ describe('7-role visibility matrix', () => {
       expect(canSee(role, 'workbench')).toBe(false)
       expect(canSee(role, 'device')).toBe(false)
       expect(canSee(role, 'admin')).toBe(false)
-      expect(canSee(role, 'admin-customers')).toBe(false)
-      expect(canSee(role, 'admin-sop')).toBe(false)
-      expect(canSee(role, 'admin-reports')).toBe(false)
-      expect(canSee(role, 'admin-accounts')).toBe(false)
       expect(canSee(role, 'dispatch')).toBe(false)
       expect(canSee(role, 'ticket-create')).toBe(false)
       expect(canSee(role, 'due')).toBe(false)
@@ -86,47 +84,56 @@ describe('7-role visibility matrix', () => {
     }
   })
 
-  it('restricts admin menu to admin/dispatcher/quality and admin-accounts strictly to admin', () => {
+  it('enforces admin menu splitting across admin, dispatcher, quality (E1)', () => {
     for (const role of ALL_ROLES) {
-      const expectsAdminMenu = ADMIN_MENU_ROLES.includes(role)
-      expect(canSee(role, 'admin')).toBe(expectsAdminMenu)
-      expect(canSee(role, 'admin-customers')).toBe(expectsAdminMenu)
-      expect(canSee(role, 'admin-sop')).toBe(expectsAdminMenu)
-      expect(canSee(role, 'admin-reports')).toBe(expectsAdminMenu)
-      expect(canSee(role, 'admin-accounts')).toBe(role === 'admin')
+      expect(canSee(role, 'admin')).toBe(ADMIN_MENU_ROLES.includes(role))
     }
+    expect(canSee('admin', 'admin-customers')).toBe(true)
+    expect(canSee('admin', 'admin-sop')).toBe(true)
+    expect(canSee('admin', 'admin-reports')).toBe(true)
+    expect(canSee('admin', 'admin-accounts')).toBe(true)
+
+    expect(canSee('dispatcher', 'admin-customers')).toBe(true)
+    expect(canSee('dispatcher', 'admin-reports')).toBe(true)
+    expect(canSee('dispatcher', 'admin-sop')).toBe(false)
+    expect(canSee('dispatcher', 'admin-accounts')).toBe(false)
+
+    expect(canSee('quality', 'admin-sop')).toBe(true)
+    expect(canSee('quality', 'admin-reports')).toBe(true)
+    expect(canSee('quality', 'admin-customers')).toBe(false)
+    expect(canSee('quality', 'admin-accounts')).toBe(false)
   })
 
   it('returns false for missing or unknown roles/keys', () => {
-    expect(canSee(undefined, 'tickets')).toBe(false)
-    expect(canSee(null, 'tickets')).toBe(false)
-    expect(canSee('unknown', 'tickets')).toBe(false)
+    expect(canSee(undefined, 'pool')).toBe(false)
+    expect(canSee(null, 'pool')).toBe(false)
+    expect(canSee('unknown', 'pool')).toBe(false)
     expect(canSee('admin', '')).toBe(false)
     expect(canSee('admin', 'nonexistent')).toBe(false)
   })
 })
 
-describe('defaultTicketTabForRole & guardViewForRole', () => {
-  it('picks expected default ticket tab per role', () => {
-    expect(defaultTicketTabForRole('dispatcher')).toBe('dispatch')
-    expect(defaultTicketTabForRole('engineer')).toBe('mine')
-    expect(defaultTicketTabForRole('provider')).toBe('mine')
-    expect(defaultTicketTabForRole('admin')).toBe('pool')
-    expect(defaultTicketTabForRole('operator')).toBe('pool')
-    expect(defaultTicketTabForRole('quality')).toBe('pool')
-    expect(defaultTicketTabForRole('oem')).toBe('pool')
+describe('defaultViewForRole & guardViewForRole', () => {
+  it('picks expected default view per role', () => {
+    expect(defaultViewForRole('admin')).toBe('dispatch')
+    expect(defaultViewForRole('dispatcher')).toBe('dispatch')
+    expect(defaultViewForRole('engineer')).toBe('mine')
+    expect(defaultViewForRole('operator')).toBe('mine')
+    expect(defaultViewForRole('provider')).toBe('mine')
+    expect(defaultViewForRole('quality')).toBe('pool')
+    expect(defaultViewForRole('oem')).toBe('pool')
   })
 
-  it('guards restricted views back to tickets', () => {
-    expect(guardViewForRole('provider', 'device')).toBe('tickets')
-    expect(guardViewForRole('oem', 'due')).toBe('tickets')
-    expect(guardViewForRole('oem', 'admin-sop')).toBe('tickets')
-    expect(guardViewForRole('operator', 'admin-customers')).toBe('tickets')
-    expect(guardViewForRole('engineer', 'admin-reports')).toBe('tickets')
-    expect(guardViewForRole('dispatcher', 'admin-accounts')).toBe('tickets')
-    expect(guardViewForRole('quality', 'admin-accounts')).toBe('tickets')
-    expect(guardViewForRole('dispatcher', 'admin-sop')).toBe('admin-sop')
-    expect(guardViewForRole('quality', 'admin-reports')).toBe('admin-reports')
+  it('guards unauthorized direct URLs to denied', () => {
+    expect(guardViewForRole('operator', 'dispatch')).toBe('denied')
+    expect(guardViewForRole('operator', 'admin-customers')).toBe('denied')
+    expect(guardViewForRole('engineer', 'pool')).toBe('denied')
+    expect(guardViewForRole('engineer', 'device')).toBe('denied')
+    expect(guardViewForRole('dispatcher', 'admin-sop')).toBe('denied')
+    expect(guardViewForRole('dispatcher', 'admin-accounts')).toBe('denied')
+    expect(guardViewForRole('provider', 'device')).toBe('denied')
+    expect(guardViewForRole('oem', 'due')).toBe('denied')
+    expect(guardViewForRole('quality', 'admin-sop')).toBe('admin-sop')
     expect(guardViewForRole('admin', 'admin-accounts')).toBe('admin-accounts')
     expect(guardViewForRole('oem', 'knowledge')).toBe('knowledge')
   })

@@ -72,132 +72,121 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { listKnowledgeSops } from '../../api/workbench'
+import { SOP_CATEGORIES } from '../../status'
 import SopCategoryTree from '../../components/sop/SopCategoryTree.vue'
 import SopRulesSidebar from '../../components/sop/SopRulesSidebar.vue'
 import SopStepsPanel from '../../components/sop/SopStepsPanel.vue'
 
-const CATEGORY_ORDER = ['无法充电', '充电中断', '设备离线', '计费异常', '安装问题', '其他']
+const CATEGORY_ORDER = SOP_CATEGORIES
 
 const FALLBACK_KNOWLEDGE_SOPS = [
   {
-    id: 'fallback-no-charge',
-    category: '无法充电',
-    title: '无法充电 · SOP步骤',
-    version: 'V2.3',
+    id: 'fallback-1',
+    category: '无法充电·桩体',
+    title: '无法充电·桩体 · SOP步骤',
+    version: 'V3.0',
     evidenceMode: '时序+可视混合类',
-    customerSteps: [
-      '确认车辆与枪头连接牢固并无异物',
-      '确认桩体通电、空开合闸与指示灯状态',
-      '引导客户断电1分钟后重启复测'
-    ],
-    onsiteSteps: [
-      '现场测量主回路电压与PE接地',
-      '读取设备故障码与实时报文',
-      '执行换件或换桩判定并留存旧件'
-    ],
-    requiredEvidence: ['photo', 'video', 'platform_data'],
-    gradeHint: 'A级需平台报文/日志佐证；B级需现场采集与对照；C级仅现象描述禁止换装',
-    updatedAt: '2026-11-25 10:00'
+    customerSteps: ['确认车辆已熄火、枪头插到位并听到锁止声', '查看桩体指示灯颜色与屏幕报错代码', '引导客户断电1分钟后重新上电复测'],
+    onsiteSteps: ['核对平台报文与故障时点充电记录', '现场测量输出电压/PE接地并与同站对照', '单变量替换（枪头/模块）并留复测依据'],
+    requiredEvidence: ['photo', 'platform_data'],
+    gradeHint: 'A级需平台报文/日志佐证；B级需现场采集与对照；C级禁止换装',
+    updatedAt: '2026-11-29 10:00'
   },
   {
-    id: 'fallback-interrupt',
-    category: '充电中断',
-    title: '充电中断 · SOP步骤',
-    version: 'V2.3',
+    id: 'fallback-2',
+    category: '充电中断·枪头',
+    title: '充电中断·枪头/桩体 · SOP步骤',
+    version: 'V3.0',
     evidenceMode: '时序类（故障时点+充电记录）',
-    customerSteps: [
-      '确认中断精确时间（到分钟）及车端提示',
-      '观察桩体告警灯并重新插拔枪头',
-      '条件允许时换车或同站另一把枪对照测试'
-    ],
-    onsiteSteps: [
-      '调取平台充电会话停止原因与电流曲线',
-      '现场检测枪温、接触器与接地电阻',
-      '单变量替换测试并留痕'
-    ],
+    customerSteps: ['记录中断精确时间（到分钟）及车端提示', '检查枪头与插座是否松动或过热并重新插拔', '条件允许时换枪或换车对照测试'],
+    onsiteSteps: ['调取平台会话停止原因与电流曲线', '现场检测枪温、接触器与接地电阻', '单变量替换测试并留痕'],
     requiredEvidence: ['timestamp_log', 'platform_data', 'swap_test'],
     gradeHint: 'A级需平台停止原因+日志；B级需同站对照或替换测试；C级禁止换装',
-    updatedAt: '2026-11-25 10:00'
+    updatedAt: '2026-11-29 10:00'
   },
   {
-    id: 'fallback-offline',
-    category: '设备离线',
-    title: '设备离线 · SOP步骤',
-    version: 'V2.3',
+    id: 'fallback-3',
+    category: '离线失联·通信模块',
+    title: '离线失联·通信模块 · SOP步骤',
+    version: 'V3.0',
     evidenceMode: '时序/通信类（照片无效）',
-    customerSteps: [
-      '确认桩体电源正常与网络指示灯状态',
-      '记录断网大致时间并观察周边4G信号',
-      '引导断电1分钟后上电观察重连'
-    ],
-    onsiteSteps: [
-      '核查SIM卡槽接触与天线连接',
-      '核对SIM到期时间与程序版本',
-      '采集本地通信日志并与同站其他桩对照'
-    ],
+    customerSteps: ['确认桩体电源正常与网络指示灯状态', '记录断网大致时间并观察周边4G信号', '引导断电1分钟后上电观察重连'],
+    onsiteSteps: ['核查SIM卡槽接触与天线连接', '核对SIM到期时间与程序版本', '采集本地通信日志并与同站其他桩对照'],
     requiredEvidence: ['timestamp_log', 'site_compare', 'platform_data'],
     gradeHint: 'A级需通信日志/SIM状态佐证；B级需现场信号与卡槽核查；C级禁止换装',
-    updatedAt: '2026-11-25 10:00'
+    updatedAt: '2026-11-29 10:00'
   },
   {
-    id: 'fallback-billing',
-    category: '计费异常',
-    title: '计费异常 · SOP步骤',
-    version: 'V2.3',
+    id: 'fallback-4',
+    category: '黑屏显示异常·屏幕',
+    title: '黑屏显示异常·屏幕 · SOP步骤',
+    version: 'V3.0',
+    evidenceMode: '可视类（屏幕画面照片/短视频）',
+    customerSteps: ['拍摄屏幕黑屏或花屏的清晰照片', '确认现场供电正常且无跳闸', '断电1分钟后重启观察屏幕是否恢复'],
+    onsiteSteps: ['现场核验屏幕排线与供电电压', '读取桩体日志确认是否系统卡死', '更换显示模块后复测启动画面'],
+    requiredEvidence: ['photo', 'video'],
+    gradeHint: 'A级需日志佐证系统故障；B级需现场供电核验；C级禁止换装',
+    updatedAt: '2026-11-29 10:00'
+  },
+  {
+    id: 'fallback-5',
+    category: '枪锁卡滞·枪头',
+    title: '枪锁卡滞·枪头 · SOP步骤',
+    version: 'V3.0',
+    evidenceMode: '可视+操作类（录屏优先）',
+    customerSteps: ['录下插枪-锁止-拔枪全过程短视频', '检查锁止插针是否弯曲或有异物', '换用同站另一把枪对照验证'],
+    onsiteSteps: ['现场拆检枪锁机构并留存照片', '测量锁止电磁铁动作电流', '更换枪头后完整插拔复测'],
+    requiredEvidence: ['video', 'photo'],
+    gradeHint: 'A级需拆检证据；B级需对照验证记录；C级禁止换装',
+    updatedAt: '2026-11-29 10:00'
+  },
+  {
+    id: 'fallback-6',
+    category: '烧蚀破损·外观件',
+    title: '烧蚀破损·外观件 · SOP步骤',
+    version: 'V3.0',
+    evidenceMode: '可视类（清晰照片或短视频）',
+    customerSteps: ['确认现场无漏电冒烟等安全风险', '拍摄受损部位全景与细节清晰照片', '停止使用该枪并等待工程师上门'],
+    onsiteSteps: ['核验实物损伤程度与绝缘状态', '测量绝缘与接触电阻并留数据', '更换外观件/线束后完整复测'],
+    requiredEvidence: ['photo', 'video'],
+    gradeHint: 'A级需照片+绝缘数据；B级需现场核验；安全类缺陷即时停用',
+    updatedAt: '2026-11-29 10:00'
+  },
+  {
+    id: 'fallback-7',
+    category: '计量计费异常·计量/平台',
+    title: '计量计费异常·计量/平台 · SOP步骤',
+    version: 'V3.0',
     evidenceMode: '平台账单+电量对照',
-    customerSteps: [
-      '核对充电订单号、起止时间与账单金额',
-      '确认车端表显充电量与结算电量差异',
-      '留存异常订单截图或订单编号'
-    ],
-    onsiteSteps: [
-      '核查电表计量模块脉冲与CT接线',
-      '对比平台原始报文电量与本地电表读数',
-      '确认计量误差是否超出国标范围'
-    ],
+    customerSteps: ['核对充电订单号、起止时间与账单金额', '确认车端表显充电量与结算电量差异', '留存异常订单截图或订单编号'],
+    onsiteSteps: ['核查电表计量模块脉冲与CT接线', '对比平台原始报文电量与本地电表读数', '确认计量误差是否超出国标范围'],
     requiredEvidence: ['platform_data', 'timestamp_log'],
-    gradeHint: 'A级需电表与平台报文差异佐证；B级需现场校准记录；C级禁止换装',
-    updatedAt: '2026-11-25 10:00'
+    gradeHint: 'A级需电表与平台报文差异佐证；B级需现场校准记录；C级仅客户主观异议',
+    updatedAt: '2026-11-29 10:00'
   },
   {
-    id: 'fallback-install',
-    category: '安装问题',
-    title: '安装问题 · SOP步骤',
-    version: 'V2.3',
+    id: 'fallback-8',
+    category: '空开跳闸·配电箱',
+    title: '空开跳闸·配电箱 · SOP步骤',
+    version: 'V3.0',
+    evidenceMode: '可视+电气测量类',
+    customerSteps: ['拍摄配电箱空开状态与铭牌照片', '确认跳闸时机（插枪即跳/充电中跳）', '合闸一次观察是否复跳并记录'],
+    onsiteSteps: ['现场测量漏保动作值与线路绝缘', '核验线径、空开规格与接地阻值', '区分桩端漏电与配电侧容量问题'],
+    requiredEvidence: ['photo', 'timestamp_log'],
+    gradeHint: 'A级需漏电实测；B级需配电侧核验；涉及施工责任走安装整改',
+    updatedAt: '2026-11-29 10:00'
+  },
+  {
+    id: 'fallback-9',
+    category: '安装接线缺陷·施工工艺',
+    title: '安装接线缺陷·施工工艺 · SOP步骤',
+    version: 'V3.0',
     evidenceMode: '可视类（现场照片为主）',
-    customerSteps: [
-      '确认现场无漏电冒烟等安全风险',
-      '请客户拍摄安装位置、配电箱与铭牌照片',
-      '核对原始安装验收单与施工服务商'
-    ],
-    onsiteSteps: [
-      '现场核验线径、空开规格与接地阻值',
-      '留存整改前后对比照片',
-      '关联原安装服务商责任归属'
-    ],
+    customerSteps: ['确认现场无漏电冒烟等安全风险', '请客户拍摄安装位置、配电箱与铭牌照片', '核对原始安装验收单与施工服务商'],
+    onsiteSteps: ['现场核验线径、空开规格与接地阻值', '留存整改前后对比照片', '关联原安装服务商责任归属'],
     requiredEvidence: ['photo', 'video'],
     gradeHint: '安装施工问题优先走安装整改，非设备本身故障禁止换装',
-    updatedAt: '2026-11-25 10:00'
-  },
-  {
-    id: 'fallback-other',
-    category: '其他',
-    title: '其他异常 · SOP步骤',
-    version: 'V2.3',
-    evidenceMode: '混合类',
-    customerSteps: [
-      '确认现象发生时间与具体表现',
-      '收集清晰照片或短视频记录现场情况',
-      '排查基础供电与环境因素'
-    ],
-    onsiteSteps: [
-      '现场复现故障现象并采集日志',
-      '按实际症状归入对应故障大类',
-      '形成书面排查结论'
-    ],
-    requiredEvidence: ['photo', 'timestamp_log'],
-    gradeHint: '需先归类补充证据后再行判定，C级禁止换装',
-    updatedAt: '2026-11-25 10:00'
+    updatedAt: '2026-11-29 10:00'
   }
 ]
 

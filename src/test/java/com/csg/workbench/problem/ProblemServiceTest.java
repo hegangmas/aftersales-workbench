@@ -169,7 +169,7 @@ class ProblemServiceTest {
         ResponseStatusException owner = assertThrows(ResponseStatusException.class,
             () -> service.board(null, "bad owner", null, null, null, null, 20, "open"));
         assertEquals("负责人筛选无效", owner.getReason());
-        verify(mapper, never()).boardPage(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt());
+        verify(mapper, never()).boardPage(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt());
         verify(mapper, never()).boardSummary();
     }
 
@@ -177,7 +177,8 @@ class ProblemServiceTest {
     void boardSummaryUsesSameBucketCountsAsTheListTotal() {
         when(mapper.boardPage(nullable(String.class), nullable(String.class), nullable(String.class),
             nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class),
-            nullable(Long.class), nullable(java.time.LocalDateTime.class), nullable(String.class), anyInt()))
+            nullable(Long.class), nullable(java.time.LocalDateTime.class), nullable(String.class),
+            nullable(Boolean.class), nullable(String.class), anyInt()))
             .thenReturn(Collections.<Map<String, Object>>emptyList());
         when(mapper.boardCount(nullable(String.class), nullable(String.class), nullable(String.class),
             nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class),
@@ -219,7 +220,7 @@ class ProblemServiceTest {
         assertEquals(Integer.valueOf(3), summary.get("mine"));
         assertEquals(Integer.valueOf(6), body.get("total"));
         verify(mapper).boardPage(isNull(), eq("all"), isNull(), isNull(), isNull(), eq("fieldPending"),
-            isNull(), isNull(), isNull(), isNull(), eq(21));
+            isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(21));
     }
 
     @Test

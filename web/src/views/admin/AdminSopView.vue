@@ -351,7 +351,17 @@ import SopRulesSidebar from '../../components/sop/SopRulesSidebar.vue'
 import SopStepsPanel from '../../components/sop/SopStepsPanel.vue'
 import { EVIDENCE_TYPE_LABELS } from '../../status'
 
-const CATEGORY_ORDER = ['无法充电', '充电中断', '设备离线', '计费异常', '安装问题', '其他']
+const CATEGORY_ORDER = [
+  '无法充电·桩体',
+  '充电中断·枪头',
+  '离线失联·通信模块',
+  '黑屏显示异常·屏幕',
+  '枪锁卡滞·枪头',
+  '烧蚀破损·外观件',
+  '计量计费异常·计量/平台',
+  '空开跳闸·配电箱',
+  '安装接线缺陷·施工工艺'
+]
 
 const evidenceOptions = Object.keys(EVIDENCE_TYPE_LABELS).map(value => ({
   value,
