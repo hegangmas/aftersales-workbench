@@ -64,6 +64,22 @@ public class DeviceService {
         return lookup(query, null);
     }
 
+    /**
+     * 按手机号/桩号/项目号取主档第一命中。未找到时返回 null，不访问外部系统。
+     * 供工作机来电弹屏使用，查询词必须是来电号码，不能把工作机 deviceId 当桩 SN。
+     */
+    public Map<String, Object> searchOne(String query) {
+        String key = query == null ? "" : query.trim();
+        if (key.isEmpty()) {
+            return null;
+        }
+        List<Map<String, Object>> found = devices.searchDevices(key);
+        if (found == null || found.isEmpty()) {
+            return null;
+        }
+        return found.get(0);
+    }
+
     public Map<String, Object> lookup(String query, String failSource) {
         String key = query == null ? "" : query.trim();
         if (key.isEmpty()) {

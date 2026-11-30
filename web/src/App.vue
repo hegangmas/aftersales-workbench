@@ -14,6 +14,7 @@
       @navigate="showNav" @open-due="openDue"
       @save-duty="saveDutyStatus" @sign-out="signOut"
     />
+    <CallBridgeShell v-if="role !== 'provider' && role !== 'oem'" :role="role" @open-problem="openProblem" />
 
     <div class="v12-layout">
       <SideNav
@@ -156,6 +157,7 @@
 
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import CallBridgeShell from './components/callbridge/CallBridgeShell.vue'
 import LoginScreen from './components/LoginScreen.vue'
 import QueueList from './components/QueueList.vue'
 import SideNav from './components/layout/SideNav.vue'

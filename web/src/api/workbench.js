@@ -134,6 +134,24 @@ export const assignableAccounts = () => request('/accounts/assignable')
 export const createAccount = form => request('/accounts', form)
 export const setAccountEnabled = (username, enabled) => request('/accounts/' + encodeURIComponent(username) + '/status', { enabled })
 
+export const callBridgeLive = () => request('/callbridge/live')
+export const callBridgeDrafts = () => request('/callbridge/drafts')
+export const callBridgeTeam = () => request('/callbridge/team')
+export const bindCallBridge = deviceId => request('/callbridge/binding', { deviceId })
+export const unbindCallBridge = () => request('/callbridge/binding/unbind', {})
+export const callBridgeCommand = body => request('/callbridge/commands', body)
+export const createCallBridgeDraft = recordId => request('/callbridge/records/' + encodeURIComponent(recordId) + '/draft', {})
+export function callBridgeAudioUrl(recordId) {
+  return './api/callbridge/recordings/' + encodeURIComponent(recordId) + '/audio'
+}
+export function openCallBridgeEvents(onEvent) {
+  const source = new EventSource('./api/callbridge/events')
+  source.addEventListener('device_update', () => onEvent('device_update'))
+  source.addEventListener('call_event', () => onEvent('call_event'))
+  source.addEventListener('new_record', () => onEvent('new_record'))
+  return () => source.close()
+}
+
 export const currentAccount = () => request('/session')
 
 export async function login(username, password) {

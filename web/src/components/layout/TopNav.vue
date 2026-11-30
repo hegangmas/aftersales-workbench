@@ -14,6 +14,7 @@
       </div>
 
       <div class="topbar-right">
+        <div id="callbridge-status-slot"></div>
         <button
           v-if="canSee(role, 'ticket-create')"
           type="button"
