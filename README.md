@@ -9,7 +9,7 @@
 
 ## 技术栈与当前边界
 
-- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V11）
+- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V12）
 - **前端**：Vue 3 · Element Plus · Vue CLI 5（左侧可折叠分组导航 + 极简顶栏，松果青绿浅色主题）
 - **当前边界**：外部 MES、安装平台、智享乐装与 400 通话当前默认 `simulated` 模拟模式，真实接口后续按客户端边界逐项接入。
 
@@ -42,7 +42,8 @@
 | 后端 | `src/main/java/com/csg/workbench/account/` | `AccountController` / `AccountService` / `AccountBootstrap`（账号、在岗状态、改密与演示初始化） |
 | 后端 | `src/main/java/com/csg/workbench/auth/` | `SecurityConfiguration`、`SessionController`、`Permissions`、`WorkbenchSession`（Session、CSRF 与权限点鉴权） |
 | 后端 | `src/main/java/com/csg/workbench/integration/` | `MesClient`、`InstallClient`、`LezhuangClient`、`CallCenterClient` 抽象与 `Simulated*Client` 实现 |
-| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V11` 迁移基线（`V1`–`V9` 受 `scripts/check_migrations.py` 不可变守护） |
+| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V12` 迁移基线（`V1`–`V9` 受 `scripts/check_migrations.py` 不可变守护） |
+| 后端 | `src/main/java/com/csg/workbench/callbridge/` | 工作机通话桥接小样：手机协议走独立端口，工作台走 `/api/callbridge/*` |
 | 前端 | `web/src/App.vue` + `components/layout/SideNav.vue` + `TopNav.vue` | 左侧可折叠平铺导航 + 极简顶栏（含 8 步工作台、`EngineerHome` 工程师待办首屏） |
 | 前端 | `web/src/nav/menuConfig.js` | 7 角色显隐矩阵与工单默认页签路由守卫 |
 | 前端 | `web/src/contracts/problem-status.json` + `status.js` | V1.1 6+1 状态单源契约（标签、流转、色调与只读旧态映射） |
@@ -59,6 +60,19 @@
 - **知识库与管理端物理隔离**：`知识库`（`/api/knowledge/sops`）只读发布内容且不展示判定阈值；`管理 → SOP 与规则`（`/api/admin/sops`）为唯一编辑与发布入口。
 - **角色权限与密钥安全**：7 角色视图与写权限由前后端联合校验；本人改密与管理员重置密码均轮换受影响会话、记录 `security_audit` 且响应/日志绝不回显密码或哈希。
 - **详细接口契约**：V1.1 主干接口、兼容读/旁路写清单与集成层切换规则见 [docs/architecture/api-boundaries.md](docs/architecture/api-boundaries.md)。
+
+## 工作机通话桥接小样
+
+现有安卓 CallBridge 不用改包。工作台仍监听 `127.0.0.1:8788`，手机协议另开一个端口（默认 `0.0.0.0:8000`）。登录后的页面只走会话接口，不直接访问手机端口。详细步骤、绑定方式和「不会自动建正式工单、没有语音转写」的边界见 [工作机通话桥接小样](docs/architecture/callbridge-prototype.md)。
+
+本地同时启动工作台后：
+
+1. 安卓端服务地址填 `http://<电脑局域网 IP>:8000`，设备号与 App 里已有的 `deviceId` 一致（常见是 `agent_01`）。
+2. 用坐席账号登录工作台，点顶栏「未绑定」，填同一个工作机编号并绑定。
+3. 手机上线后顶栏变为「已连接」，并显示电量和最近心跳。来电只弹给这个绑定账号。
+4. 录音上传后出现「预建单」。已有未关闭工单时，录音挂到那张工单上；否则留在待确认队列。确认建单按钮仍未接通，不会创建正式工单。
+
+可选环境变量：`CALLBRIDGE_PORT`、`CALLBRIDGE_BIND`、`CALLBRIDGE_API_KEY`（空则不校验，便于现有 App 联调）、`CALLBRIDGE_RECORDINGS_DIR`。
 
 ## 测试与门禁验证
 

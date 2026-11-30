@@ -24,3 +24,10 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+workbench:
+  callbridge:
+    enabled: true
+    port: ${CALLBRIDGE_PORT:8000}
+    bind-address: ${CALLBRIDGE_BIND:0.0.0.0}
+    api-key: ${CALLBRIDGE_API_KEY:}
+    recordings-dir: ${CALLBRIDGE_RECORDINGS_DIR:./data/callbridge-recordings}

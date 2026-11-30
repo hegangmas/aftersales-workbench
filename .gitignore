@@ -10,4 +10,5 @@ web/dist/
 .idea/
 *.iml
 *.log
+data/callbridge-recordings/
 业务端迭代/

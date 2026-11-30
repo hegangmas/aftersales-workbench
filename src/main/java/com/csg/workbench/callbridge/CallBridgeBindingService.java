@@ -1,0 +1,50 @@
+package com.csg.workbench.callbridge;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class CallBridgeBindingService {
+    private final CallBridgeMapper mapper;
+    private final CallBridgeEventHub events;
+
+    public CallBridgeBindingService(CallBridgeMapper mapper, CallBridgeEventHub events) {
+        this.mapper = mapper;
+        this.events = events;
+    }
+
+    @Transactional
+    public Map<String, Object> bind(String username, String deviceId) {
+        String id = deviceId == null ? "" : deviceId.trim();
+        if (!CallBridgePhones.isDeviceId(id)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工作机编号只能包含字母、数字和 ._-: ，且不超过64字");
+        }
+        mapper.ensureDevice(id);
+        mapper.deactivateAccount(username);
+        mapper.deactivateDevice(id);
+        mapper.insertBinding(username, id);
+        events.deviceUpdate(username, CallBridgeViews.device(mapper.findDevice(id), username));
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("bound", Boolean.TRUE);
+        out.put("deviceId", id);
+        out.put("accountUsername", username);
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> unbind(String username) {
+        Map<String, Object> current = mapper.findActiveByAccount(username);
+        mapper.deactivateAccount(username);
+        if (current != null) {
+            String deviceId = CallBridgeViews.text(current.get("deviceId"));
+            events.deviceUpdate(null, CallBridgeViews.device(mapper.findDevice(deviceId), null));
+        }
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("bound", Boolean.FALSE);
+        return out;
+    }
+}

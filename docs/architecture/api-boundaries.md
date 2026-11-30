@@ -80,6 +80,26 @@
 | --- | --- |
 | `GET /api/reports/monthly` | 返回 V1.1 月度运营指标（总单量、闭环量、渠道分布、SLA 达标率、换装率、妥协率、待补设备数等；其中漏单率/复测误判率等标记 `*Simulated` 模拟口径） |
 
+### 7. 工作机通话桥接小样（`/api/callbridge/*`，会话鉴权）
+
+实现类：`CallBridgeWorkbenchController`、`CallBridgeSignalService`、`CallBridgeRecordingService`、`CallBridgeBindingService`。适用版本：工作机小样，尚未接通正式建单。
+
+安卓工作机仍走 **独立端口**（默认 `8000`，`CALLBRIDGE_PORT`）上的原 CallBridge 路径，不进入本表的 `/api/**` 会话空间：`GET /health`、`WS /ws?deviceId=`、`POST /api/upload`、`GET /dial|answer|hangup`。`deviceId` 是工作机编号，不是充电桩 SN。客户主档仍用工作台 `GET /api/devices/lookup?query=` 的手机号检索，不另建客户主数据。`CALLBRIDGE_API_KEY` 为空时手机端口不校验密钥；配置后要求 `X-API-Key` 或 `apiKey`。
+
+工作台页面只调用下面这些已登录接口。来电弹屏与草稿只发给当前绑定账号。本切片 **不调用** `ProblemV11Service.createV11`，上传或挂断本身不会新建正式工单。
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /api/callbridge/live` | 当前账号的绑定、在线/电量/最近心跳，以及进行中的通话 |
+| `GET /api/callbridge/events` | 仅推给绑定账号的 `device_update` / `call_event` / `new_record`（SSE）。管理员与调度额外收到不含来电号码的设备状态 |
+| `GET /api/callbridge/drafts` | 当前账号的预建单与最近录音 |
+| `GET /api/callbridge/team` | 团队工作机在线列表，仅 `admin` / `dispatcher`，不含来电号码 |
+| `GET /api/callbridge/recordings/{id}/audio` | 绑定坐席试听，支持 HTTP Range |
+| `POST /api/callbridge/binding` | 把当前账号绑到一个工作机编号；同一账号、同一工作机同时只保留一条有效绑定 |
+| `POST /api/callbridge/binding/unbind` | 解除当前账号的工作机绑定 |
+| `POST /api/callbridge/commands` | 会话内下发 `dial` / `answer` / `hangup`，不把密钥放进查询串 |
+| `POST /api/callbridge/records/{id}/draft` | 坐席手动生成预建单（外呼用）。只写草稿，不建正式工单 |
+
 ---
 
 ## 二、`ProblemController` 旧写接口保留清单与 V1.1 替代对照表
@@ -180,3 +200,8 @@
 | `POST /api/accounts/password` | `AccountService.changePassword` | 否（本人改密，非工单状态） | 否 | 主干 |
 | `POST /api/accounts/{username}/password` | `AccountService.resetPassword` | 否（管理员重置密码，非工单状态） | 否 | 主干 |
 | `POST /api/accounts/{username}/status` | `AccountService.setEnabled` | 否（账号启停用，非工单状态） | 否 | 主干 |
+| `POST /api/callbridge/binding` | `CallBridgeBindingService.bind` | 否（工作机绑定，非工单状态） | 否 | 工作机小样 |
+| `POST /api/callbridge/binding/unbind` | `CallBridgeBindingService.unbind` | 否（解除工作机绑定，非工单状态） | 否 | 工作机小样 |
+| `POST /api/callbridge/commands` | `CallBridgeCommandService.send` | 否（只向工作机下发通话指令） | 否 | 工作机小样 |
+| `POST /api/callbridge/records/{id}/draft` | `CallBridgeRecordingService.createManualDraft` | 否（只写预建单，不调用 `createV11`） | 否 | 工作机小样 |
+| 手机端口 `POST /api/upload`（默认 `:8000`，不是工作台 `/api`） | `CallBridgeRecordingService.ingest` | 否（来电/未接写预建单；已有未关闭工单只追加 `activity`，不新建正式工单） | 否 | 工作机小样 |
