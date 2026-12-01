@@ -30,7 +30,7 @@
         <section>
           <h3>数据范围与敏感字段</h3>
           <p v-for="item in shownRoles" :key="'scope-' + item.role">{{ item.label }}：{{ item.dataScope }}</p>
-          <p>真实号码仅调度和管理员可见。录音可听不可下载。客户档案修改写入审计，工单内只读引用。</p>
+          <p>通话记录：调度和管理员查看全部，其他内部角色只查看本人通话。录音可听不可下载。客户档案修改写入审计，工单内只读引用。</p>
         </section>
         <section>
           <h3>变更与审计</h3>
@@ -132,7 +132,7 @@ const AUDIT_FIELDS = {
 function cell(item, page) {
   if (!item.pages || !item.pages[page]) return '—'
   if (page === 'knowledge' || page === 'device') return '只读'
-  if (page === 'calls') return item.role === 'operator' ? '本人' : '全部'
+  if (page === 'calls') return item.role === 'admin' || item.role === 'dispatcher' ? '全部' : '本人'
   return '✓'
 }
 function auditText(row) {

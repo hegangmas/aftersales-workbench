@@ -91,6 +91,7 @@
 | 方法与路径 | 说明 |
 | --- | --- |
 | `GET /api/callbridge/live` | 当前账号的绑定、在线/电量/最近心跳，以及进行中的通话 |
+| `GET /api/callbridge/calls` | 通话中心最近 100 条。`admin` / `dispatcher` 返回全部；其他内部角色只返回本人当前绑定且不早于 `boundAt` 的通话，以及草稿 `account_username` 已归属本人的历史通话。号码保持完整。`provider` / `oem` 返回 403。响应 `scope` 为 `all` 或 `own` |
 | `GET /api/callbridge/events` | 仅推给绑定账号的 `device_update` / `call_event` / `new_record`（SSE）。管理员与调度额外收到不含来电号码的设备状态 |
 | `GET /api/callbridge/drafts` | 当前账号的预建单与最近录音 |
 | `GET /api/callbridge/team` | 团队工作机在线列表，仅 `admin` / `dispatcher`，不含来电号码 |

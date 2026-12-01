@@ -18,6 +18,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
@@ -84,11 +85,12 @@ class CallBridgePhoneServerTest {
     @BeforeEach
     void clean() {
         jdbc.update("DELETE FROM activity WHERE problem_id LIKE 'cb-it-%'");
-        jdbc.update("DELETE FROM work_phone_draft WHERE device_id LIKE 'cb-it-%' OR phone LIKE '1390000%'");
-        jdbc.update("DELETE FROM work_phone_call_record WHERE device_id LIKE 'cb-it-%'");
-        jdbc.update("DELETE FROM work_phone_live_call WHERE device_id LIKE 'cb-it-%'");
-        jdbc.update("DELETE FROM work_phone_binding WHERE device_id LIKE 'cb-it-%' OR account_username IN ('cboperator', 'cbagent')");
-        jdbc.update("DELETE FROM work_phone_device WHERE device_id LIKE 'cb-it-%'");
+        jdbc.update("DELETE FROM work_phone_draft WHERE device_id LIKE 'cb-it-%' OR device_id LIKE 'cb-list-%' OR phone LIKE '1390000%' OR phone LIKE '1370000%'");
+        jdbc.update("DELETE FROM work_phone_call_record WHERE device_id LIKE 'cb-it-%' OR device_id LIKE 'cb-list-%' OR phone LIKE '1370000%'");
+        jdbc.update("DELETE FROM work_phone_live_call WHERE device_id LIKE 'cb-it-%' OR device_id LIKE 'cb-list-%' OR phone LIKE '1370000%'");
+        jdbc.update("DELETE FROM work_phone_binding WHERE device_id LIKE 'cb-it-%' OR device_id LIKE 'cb-list-%' "
+            + "OR account_username IN ('cboperator', 'cbagent', 'cbdispatcher', 'cbquality', 'cbengineer', 'cbprovider')");
+        jdbc.update("DELETE FROM work_phone_device WHERE device_id LIKE 'cb-it-%' OR device_id LIKE 'cb-list-%'");
         jdbc.update("DELETE FROM problem WHERE id LIKE 'cb-it-%'");
         jdbc.update("DELETE FROM customer_profile WHERE id LIKE 'CUST-CB-%'");
         jdbc.update("INSERT INTO account (username, password_hash, role, enabled) "
@@ -241,10 +243,147 @@ class CallBridgePhoneServerTest {
         }
     }
 
+    @Test
+    void callListIsLimitedToOwnRowsAndKeepsFullNumbers() throws Exception {
+        ensureRole("cbdispatcher", "dispatcher");
+        ensureRole("cbquality", "quality");
+        ensureRole("cbengineer", "engineer");
+        ensureRole("cbprovider", "provider");
+
+        jdbc.update("INSERT INTO work_phone_call_record (device_id, phone, call_type, duration_sec, file_name, file_path, file_size, created_at) "
+            + "VALUES ('cb-list-a', '13700007777', 'incoming', 3, '13700007777-before.mp3', '', 4, DATE_SUB(NOW(6), INTERVAL 2 DAY))");
+
+        MockHttpSession admin = login("cbadmin");
+        MockHttpSession operator = login("cboperator");
+        MockHttpSession agent = login("cbagent");
+        MockHttpSession dispatcher = login("cbdispatcher");
+        MockHttpSession quality = login("cbquality");
+        MockHttpSession engineer = login("cbengineer");
+        MockHttpSession provider = login("cbprovider");
+
+        bind(admin, "cboperator", "cb-list-a").andExpect(status().isOk());
+        bind(admin, "cbagent", "cb-list-b").andExpect(status().isOk());
+        bind(admin, "cbquality", "cb-list-q").andExpect(status().isOk());
+        bind(admin, "cbengineer", "cb-list-e").andExpect(status().isOk());
+
+        HttpResult own = upload("cb-list-a", "13700001111", "incoming", "13700001111-own.mp3", "own".getBytes(StandardCharsets.UTF_8), "test-key");
+        assertEquals(200, own.status);
+        Number ownId = JsonPath.read(own.body, "$.recordId");
+        HttpResult other = upload("cb-list-b", "13700002222", "outgoing", "13700002222-other.mp3", "oth".getBytes(StandardCharsets.UTF_8), "test-key");
+        assertEquals(200, other.status);
+        Number otherId = JsonPath.read(other.body, "$.recordId");
+        assertEquals(200, upload("cb-list-q", "13700003333", "missed", "13700003333-q.mp3", "qqq".getBytes(StandardCharsets.UTF_8), "test-key").status);
+        assertEquals(200, upload("cb-list-e", "13700004444", "incoming", "13700004444-e.mp3", "eee".getBytes(StandardCharsets.UTF_8), "test-key").status);
+        HttpResult outgoing = upload("cb-list-a", "13700006666", "outgoing", "13700006666-out.mp3", "out".getBytes(StandardCharsets.UTF_8), "test-key");
+        assertEquals(200, outgoing.status);
+        Number outgoingId = JsonPath.read(outgoing.body, "$.recordId");
+
+        long histId = insertRecord("cb-list-hist", "13700008888", "incoming", "13700008888-hist.mp3");
+        jdbc.update("INSERT INTO work_phone_draft (source_event_id, device_id, account_username, phone, call_type, title, description, status, call_record_id, activity_written, customer_name) "
+            + "VALUES ('callbridge:list-hist', 'cb-list-hist', 'cboperator', '13700008888', 'incoming', '来电待确认', '来电待确认', 'pending', ?, 0, '')",
+            Long.valueOf(histId));
+
+        String operatorCalls = readOk(operator, "/api/callbridge/calls");
+        assertEquals("own", JsonPath.read(operatorCalls, "$.scope"));
+        assertEquals(2, numberAt(operatorCalls, "$.incoming"));
+        assertEquals(1, numberAt(operatorCalls, "$.outgoing"));
+        assertEquals(0, numberAt(operatorCalls, "$.missed"));
+        List<String> operatorPhones = JsonPath.read(operatorCalls, "$.items[*].phone");
+        assertTrue(operatorPhones.contains("13700001111"));
+        assertTrue(operatorPhones.contains("13700006666"));
+        assertTrue(operatorPhones.contains("13700008888"));
+        assertFalse(operatorCalls.contains("13700002222"));
+        assertFalse(operatorCalls.contains("13700003333"));
+        assertFalse(operatorCalls.contains("13700004444"));
+        assertFalse(operatorCalls.contains("13700007777"));
+
+        String agentCalls = readOk(agent, "/api/callbridge/calls");
+        assertEquals("own", JsonPath.read(agentCalls, "$.scope"));
+        List<String> agentPhones = JsonPath.read(agentCalls, "$.items[*].phone");
+        assertTrue(agentPhones.contains("13700002222"));
+        assertFalse(agentCalls.contains("13700001111"));
+        assertFalse(agentCalls.contains("13700006666"));
+        assertFalse(agentCalls.contains("13700008888"));
+
+        String qualityCalls = readOk(quality, "/api/callbridge/calls");
+        assertEquals("own", JsonPath.read(qualityCalls, "$.scope"));
+        assertTrue(JsonPath.<List<String>>read(qualityCalls, "$.items[*].phone").contains("13700003333"));
+        assertFalse(qualityCalls.contains("13700001111"));
+        assertFalse(qualityCalls.contains("13700002222"));
+
+        String engineerCalls = readOk(engineer, "/api/callbridge/calls");
+        assertEquals("own", JsonPath.read(engineerCalls, "$.scope"));
+        assertTrue(JsonPath.<List<String>>read(engineerCalls, "$.items[*].phone").contains("13700004444"));
+        assertFalse(engineerCalls.contains("13700001111"));
+        assertFalse(engineerCalls.contains("13700002222"));
+
+        String adminCalls = readOk(admin, "/api/callbridge/calls");
+        assertEquals("all", JsonPath.read(adminCalls, "$.scope"));
+        for (String phone : new String[] {
+            "13700001111", "13700002222", "13700003333", "13700004444", "13700006666", "13700007777", "13700008888"
+        }) {
+            assertTrue(JsonPath.<List<String>>read(adminCalls, "$.items[*].phone").contains(phone), phone);
+        }
+        String dispatcherCalls = readOk(dispatcher, "/api/callbridge/calls");
+        assertEquals("all", JsonPath.read(dispatcherCalls, "$.scope"));
+        assertTrue(JsonPath.<List<String>>read(dispatcherCalls, "$.items[*].phone").contains("13700002222"));
+        assertTrue(JsonPath.<List<String>>read(dispatcherCalls, "$.items[*].phone").contains("13700007777"));
+
+        mvc.perform(get("/api/callbridge/calls").session(provider)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/callbridge/recordings/" + ownId.longValue() + "/audio").session(agent))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/callbridge/recordings/" + otherId.longValue() + "/audio").session(operator))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/callbridge/records/" + outgoingId.longValue() + "/draft").session(agent)
+                .header("X-CSRF-TOKEN", csrf(agent)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden());
+        int problemsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM problem", Integer.class).intValue();
+        mvc.perform(post("/api/callbridge/records/" + outgoingId.longValue() + "/draft").session(operator)
+                .header("X-CSRF-TOKEN", csrf(operator)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk());
+        assertEquals(Integer.valueOf(problemsBefore), jdbc.queryForObject("SELECT COUNT(*) FROM problem", Integer.class));
+
+        String drafts = readOk(operator, "/api/callbridge/drafts");
+        assertTrue(drafts.contains("13700001111"));
+        assertTrue(drafts.contains("13700006666"));
+        String agentDrafts = readOk(agent, "/api/callbridge/drafts");
+        assertFalse(agentDrafts.contains("13700001111"));
+        assertFalse(agentDrafts.contains("13700006666"));
+
+        jdbc.update("INSERT INTO work_phone_live_call (device_id, phone, phase, direction, started_at) "
+            + "VALUES ('cb-list-a', '13700005555', 'ringing', 'incoming', NOW(6))");
+        assertTrue(readOk(operator, "/api/callbridge/live").contains("13700005555"));
+        assertFalse(readOk(agent, "/api/callbridge/live").contains("13700005555"));
+    }
+
     private org.springframework.test.web.servlet.ResultActions bind(MockHttpSession session, String username, String deviceId) throws Exception {
         return mvc.perform(post("/api/callbridge/binding").session(session).header("X-CSRF-TOKEN", csrf(session))
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"username\":\"" + username + "\",\"deviceId\":\"" + deviceId + "\"}"));
+    }
+
+    private void ensureRole(String username, String role) {
+        jdbc.update("INSERT INTO account (username, password_hash, role, enabled) "
+            + "SELECT ?, password_hash, ?, 1 FROM account WHERE username = 'operator' "
+            + "ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = VALUES(role), enabled = 1",
+            username, role);
+    }
+
+    private long insertRecord(String deviceId, String phone, String callType, String fileName) {
+        jdbc.update("INSERT INTO work_phone_call_record (device_id, phone, call_type, duration_sec, file_name, file_path, file_size) "
+            + "VALUES (?, ?, ?, 4, ?, '', 1)", deviceId, phone, callType, fileName);
+        return jdbc.queryForObject(
+            "SELECT id FROM work_phone_call_record WHERE device_id = ? AND phone = ? AND file_name = ?",
+            Long.class, deviceId, phone, fileName).longValue();
+    }
+
+    private static int numberAt(String json, String path) {
+        return ((Number) JsonPath.read(json, path)).intValue();
+    }
+
+    private String readOk(MockHttpSession session, String path) throws Exception {
+        return mvc.perform(get(path).session(session)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
     }
 
     private String read(MockHttpSession session, String path) {

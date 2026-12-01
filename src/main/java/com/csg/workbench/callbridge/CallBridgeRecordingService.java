@@ -518,8 +518,13 @@ public class CallBridgeRecordingService {
         return "application/octet-stream";
     }
 
-    public Map<String, Object> callCenter() {
-        List<Map<String, Object>> rows = mapper.recentCallLog();
+    /**
+     * 通话中心最近记录。管理员和调度看全部；其他内部角色只看本人通话。
+     * 本人通话与试听相同：当前有效绑定的设备上、创建时间不早于 boundAt 的记录，以及草稿 account_username 为本人的记录。
+     * 返回号码与库中一致。
+     */
+    public Map<String, Object> callCenter(String username, boolean allRecords) {
+        List<Map<String, Object>> rows = allRecords ? mapper.recentCallLog() : mapper.recentCallLogForAccount(username);
         int incoming = 0;
         int outgoing = 0;
         int missed = 0;
@@ -549,6 +554,7 @@ public class CallBridgeRecordingService {
         body.put("outgoing", Integer.valueOf(outgoing));
         body.put("missed", Integer.valueOf(missed));
         body.put("averageSeconds", Integer.valueOf(counted == 0 ? 0 : duration / counted));
+        body.put("scope", allRecords ? "all" : "own");
         return body;
     }
 
