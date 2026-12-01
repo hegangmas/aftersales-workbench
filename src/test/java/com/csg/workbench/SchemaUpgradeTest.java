@@ -29,13 +29,15 @@ class SchemaUpgradeTest {
         String schema = "soongo_aftersales_empty_init_test";
         recreate(schema);
         migrateClasspath(schema);
-        assertEquals("13", latestVersion(schema));
+        assertEquals("14", latestVersion(schema));
         try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
              Statement statement = connection.createStatement()) {
             assertEquals("运营商", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-001'"));
             assertEquals("个人车主", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-002'"));
             assertEquals("车企客户", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-003'"));
             assertEquals("1", scalar(statement, "SELECT sample_flag FROM customer_profile WHERE id = 'CUST-001'"));
+            assertEquals("60", scalar(statement, "SELECT sla_minutes FROM customer_profile WHERE id = 'CUST-003'"));
+            assertEquals("240", scalar(statement, "SELECT sla_minutes FROM customer_type_sla WHERE customer_type = '渠道商'"));
         }
         assertTrue(tableExists(schema, "problem"));
         assertTrue(tableExists(schema, "work_phone_device"));
@@ -98,13 +100,53 @@ class SchemaUpgradeTest {
             String changed = scalar(statement, "SELECT credentials_changed_at FROM account WHERE username = 'keptadmin'");
             assertTrue(changed != null && !changed.isEmpty());
         }
-        assertEquals("13", latestVersion(schema));
+        assertEquals("14", latestVersion(schema));
         assertTrue(tableExists(schema, "work_phone_device"));
         assertTrue(tableExists(schema, "evidence_item"));
         assertTrue(tableExists(schema, "sop_entry"));
         assertTrue(tableExists(schema, "profile_audit"));
         assertTrue(tableExists(schema, "device_change_request"));
         assertFalse(auditStoresSecrets(schema));
+    }
+
+    @Test
+    void v13DatabaseUpgradesToV14WithoutRewritingTickets() throws Exception {
+        String schema = "soongo_aftersales_v13_upgrade_test";
+        recreate(schema);
+        Path directory = Files.createTempDirectory("workbench-v13");
+        String[] names = {
+            "V1__trial_schema.sql", "V2__callback_result.sql", "V3__problem_number.sql",
+            "V4__resume_state.sql", "V5__accounts_and_ownership.sql", "V6__board_and_credentials.sql",
+            "V7__query_indexes.sql", "V8__v11_core_workflow.sql", "V9__v11_strict_rebuild.sql",
+            "V10__sla_accept_ticket_kind_audit.sql", "V11__sop_nine_categories.sql",
+            "V12__work_phone_callbridge.sql", "V13__customer_type_and_sample_flag.sql"
+        };
+        for (String name : names) {
+            try (InputStream input = getClass().getResourceAsStream("/db/migration/" + name)) {
+                Files.copy(input, directory.resolve(name));
+            }
+        }
+        Flyway.configure().dataSource(url(schema), user(), password())
+            .locations("filesystem:" + directory.toAbsolutePath())
+            .load()
+            .migrate();
+        assertEquals("13", latestVersion(schema));
+        try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO problem (id, scenario, title, category, channel, description, kind, "
+                + "device, owner, state) VALUES ('kept-v13-problem', 'JAVA-TRIAL', '升级前保留', '充电故障', 'phone', "
+                + "'V13 已有工单', 'fault', 'SIM-AC-001', 'early', 'open')");
+        }
+        migrateClasspath(schema);
+        assertEquals("14", latestVersion(schema));
+        try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
+             Statement statement = connection.createStatement()) {
+            assertEquals("升级前保留", scalar(statement, "SELECT title FROM problem WHERE id = 'kept-v13-problem'"));
+            assertEquals("60", scalar(statement, "SELECT sla_minutes FROM customer_profile WHERE id = 'CUST-003'"));
+            assertEquals("1", scalar(statement,
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                    + "AND table_name = 'dispatch_snapshot'"));
+        }
     }
 
     private static void recreate(String schema) throws Exception {
