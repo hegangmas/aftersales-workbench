@@ -63,16 +63,20 @@
 
 ## 工作机通话桥接小样
 
+安卓源码位于 [mobile/android](mobile/android/README.md)，由该目录的 Gradle Wrapper 独立构建。
+
 现有安卓 CallBridge 不用改包。工作台仍监听 `127.0.0.1:8788`，手机协议另开一个端口（默认 `0.0.0.0:8000`）。登录后的页面只走会话接口，不直接访问手机端口。详细步骤、绑定方式和「不会自动建正式工单、没有语音转写」的边界见 [工作机通话桥接小样](docs/architecture/callbridge-prototype.md)。
+
+把已验收的红米 APK 放到 `./data/callbridge-app.apk`，或将 `CALLBRIDGE_APK_PATH` 指向该文件。已有权限的员工可在「我的手机」下载。
 
 本地同时启动工作台后：
 
 1. 安卓端服务地址填 `http://<电脑局域网 IP>:8000`，设备号与 App 里已有的 `deviceId` 一致（常见是 `agent_01`）。
-2. 用坐席账号登录工作台，点顶栏「未绑定」，填同一个工作机编号并绑定。
+2. 管理员在顶栏「工作手机管理」为员工分配设备。员工在「我的手机」查看状态和连接指导。
 3. 手机上线后顶栏变为「已连接」，并显示电量和最近心跳。来电只弹给这个绑定账号。
 4. 录音上传后出现「预建单」。已有未关闭工单时，录音挂到那张工单上；否则留在待确认队列。确认建单按钮仍未接通，不会创建正式工单。
 
-可选环境变量：`CALLBRIDGE_PORT`、`CALLBRIDGE_BIND`、`CALLBRIDGE_API_KEY`（空则不校验，便于现有 App 联调）、`CALLBRIDGE_RECORDINGS_DIR`。
+可选环境变量：`CALLBRIDGE_ADVERTISED_ADDRESS`（员工页面展示的手机接入地址，如 `192.168.1.20:8000`）、`CALLBRIDGE_PORT`、`CALLBRIDGE_BIND`、`CALLBRIDGE_API_KEY`（空则不校验，便于现有 App 联调）、`CALLBRIDGE_RECORDINGS_DIR`。
 
 ## 测试与门禁验证
 

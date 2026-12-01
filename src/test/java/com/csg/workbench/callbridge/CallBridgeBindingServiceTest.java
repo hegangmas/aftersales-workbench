@@ -1,6 +1,10 @@
 package com.csg.workbench.callbridge;
 
-import static org.mockito.Mockito.times;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
+import java.util.Collections;
+import org.springframework.web.server.ResponseStatusException;
 import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -24,16 +28,18 @@ class CallBridgeBindingServiceTest {
 
     @Test
     void oneAccountAndOneDeviceStayExclusive() {
+        when(mapper.findActiveByDevice("phone_a")).thenReturn(null);
+        when(mapper.findActiveByAccount("agent")).thenReturn(null);
+        when(mapper.findActiveByDevice("phone_b")).thenReturn(null);
         service.bind("agent", "phone_a");
-        service.bind("agent", "phone_b");
-        service.bind("other", "phone_b");
-
-        verify(mapper, times(2)).deactivateAccount("agent");
-        verify(mapper, times(1)).deactivateAccount("other");
-        verify(mapper, times(1)).deactivateDevice("phone_a");
-        verify(mapper, times(2)).deactivateDevice("phone_b");
         verify(mapper).insertBinding("agent", "phone_a");
-        verify(mapper).insertBinding("agent", "phone_b");
-        verify(mapper).insertBinding("other", "phone_b");
+
+        when(mapper.findActiveByDevice("phone_a")).thenReturn(Collections.singletonMap("accountUsername", "agent"));
+        assertThrows(ResponseStatusException.class, () -> service.bind("other", "phone_a"));
+        verify(mapper, never()).insertBinding("other", "phone_a");
+
+        when(mapper.findActiveByAccount("agent")).thenReturn(Collections.singletonMap("deviceId", "phone_a"));
+        assertThrows(ResponseStatusException.class, () -> service.bind("agent", "phone_b"));
+        verify(mapper, never()).insertBinding("agent", "phone_b");
     }
 }

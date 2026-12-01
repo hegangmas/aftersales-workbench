@@ -8,15 +8,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class CallBridgeCommandService {
     private final PhoneSocketRegistry sockets;
-    private final CallBridgeSignalService signals;
     private final CallBridgeMapper mapper;
     private final CallBridgeEventHub events;
     private final ObjectMapper json;
 
-    public CallBridgeCommandService(PhoneSocketRegistry sockets, CallBridgeSignalService signals,
-                                    CallBridgeMapper mapper, CallBridgeEventHub events, ObjectMapper json) {
+    public CallBridgeCommandService(PhoneSocketRegistry sockets, CallBridgeMapper mapper,
+                                    CallBridgeEventHub events, ObjectMapper json) {
         this.sockets = sockets;
-        this.signals = signals;
         this.mapper = mapper;
         this.events = events;
         this.json = json;
@@ -27,7 +25,7 @@ public class CallBridgeCommandService {
         result.deviceId = deviceId;
         result.action = action;
         result.phone = phone == null ? "" : phone;
-        result.taskId = "t_" + System.currentTimeMillis();
+        result.taskId = java.util.UUID.randomUUID().toString();
         if (!sockets.online(deviceId)) {
             result.ok = false;
             result.error = "设备 " + deviceId + " 未连接";
@@ -52,7 +50,6 @@ public class CallBridgeCommandService {
             return result;
         }
         if ("dial".equals(action)) {
-            signals.markOutgoing(deviceId, result.phone);
             Map<String, Object> event = new LinkedHashMap<String, Object>();
             event.put("event", "dial_sent");
             event.put("deviceId", deviceId);

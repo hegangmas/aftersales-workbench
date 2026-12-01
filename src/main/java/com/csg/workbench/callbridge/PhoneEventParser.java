@@ -41,6 +41,9 @@ public final class PhoneEventParser {
                 if ("incoming_call".equals(parsed.event)) {
                     parsed.event = "ringing";
                 }
+                if ("ping".equals(parsed.event)) {
+                    parsed.event = "heartbeat";
+                }
                 parsed.stateText = stateFor(parsed.event);
                 return parsed;
             }
@@ -63,6 +66,9 @@ public final class PhoneEventParser {
         }
         if ("dial_ack".equals(event)) {
             return "外呼";
+        }
+        if ("dial_failed".equals(event)) {
+            return "拨号失败";
         }
         if ("idle".equals(event)) {
             return "在线空闲";

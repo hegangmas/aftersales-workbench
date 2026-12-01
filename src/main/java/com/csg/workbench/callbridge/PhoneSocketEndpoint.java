@@ -29,12 +29,16 @@ final class PhoneSocketEndpoint extends Endpoint {
             return;
         }
         final String id = deviceId;
+        session.setMaxIdleTimeout(150_000L);
         session.getUserProperties().put("deviceId", id);
         registry.replace(id, session);
         signals.onConnected(id, "未知");
         session.addMessageHandler(String.class, new MessageHandler.Whole<String>() {
             @Override
             public void onMessage(String message) {
+                if (!registry.isCurrent(id, session)) {
+                    return;
+                }
                 try {
                     signals.onText(id, message);
                 } catch (RuntimeException ex) {

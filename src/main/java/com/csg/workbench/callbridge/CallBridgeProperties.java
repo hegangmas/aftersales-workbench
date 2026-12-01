@@ -10,6 +10,24 @@ public class CallBridgeProperties {
     private int port = 8000;
     private String bindAddress = "0.0.0.0";
     private String apiKey = "";
+    private String advertisedAddress = "";
+    private String apkPath = "./data/callbridge-app.apk";
+
+    public String getApkPath() {
+        return apkPath;
+    }
+
+    public void setApkPath(String apkPath) {
+        this.apkPath = apkPath;
+    }
+
+    public String getAdvertisedAddress() {
+        return advertisedAddress == null ? "" : advertisedAddress.trim();
+    }
+
+    public void setAdvertisedAddress(String advertisedAddress) {
+        this.advertisedAddress = advertisedAddress;
+    }
     private String recordingsDir = "./data/callbridge-recordings";
 
     public boolean isEnabled() {

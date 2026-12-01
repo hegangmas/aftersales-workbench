@@ -2,8 +2,10 @@
   <Teleport v-if="docked" to="#callbridge-status-slot">
     <div class="cb-status-wrap">
       <button type="button" class="cb-status" :class="online ? 'is-on' : 'is-off'" popovertarget="cb-bind-panel">
-        {{ label }}
+        我的手机 · {{ label }}
       </button>
+      <button v-if="supervisor" type="button" class="cb-draft-btn" @click="openTeam">工作手机管理</button>
+      <button type="button" class="btn btn--soft btn-sm cb-guide-btn" @click="guideOpen = true">手机配置</button>
       <button type="button" class="cb-draft-btn" @click="openDrafts">
         预建单<span v-if="pendingCount"> {{ pendingCount }}</span>
       </button>
@@ -11,24 +13,17 @@
   </Teleport>
 
   <div id="cb-bind-panel" popover="auto" class="cb-popover">
-    <h2 class="cb-title">工作机</h2>
-    <p class="cb-meta">{{ batteryText(device) }} · {{ heartbeatText(device) }}</p>
-    <p v-if="phaseText" class="cb-meta">{{ phaseText }}</p>
-    <label class="cb-field">
-      <span>工作机编号</span>
-      <input v-model="deviceInput" type="text" maxlength="64" autocomplete="off" placeholder="例如 agent_01" />
-    </label>
-    <div class="cb-actions">
-      <button type="button" class="btn primary btn-sm" :disabled="busy" @click="bindPhone">绑定</button>
-      <button type="button" class="btn btn--soft btn-sm" :disabled="busy || !snapshot.bound" @click="unbindPhone">解除绑定</button>
-    </div>
-    <label class="cb-field">
-      <span>拨打号码</span>
-      <input v-model="dialPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="外呼号码" />
-    </label>
-    <button type="button" class="btn btn--soft btn-sm" :disabled="busy" @click="send('dial', dialPhone)">拨打</button>
-    <p v-if="hint" class="cb-hint">{{ hint }}</p>
-    <p class="cb-meta">把现有安卓工作机的服务地址指到本机 8000 端口，编号与这里一致。这是小样，没有语音转写。</p>
+    <h2 class="cb-title">我的手机</h2>
+    <CallBridgePhoneStatus :snapshot="snapshot" :failed="Boolean(snapshotError)" />
+    <button type="button" class="btn btn--soft btn-sm cb-guide-btn" @click="openGuideFromPanel">查看手机配置</button>
+    <template v-if="online && !snapshotError">
+      <label class="cb-field">
+        <span>拨打号码</span>
+        <input v-model="dialPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="外呼号码" />
+      </label>
+      <button type="button" class="btn btn--soft btn-sm" :disabled="busy" @click="send('dial', dialPhone)">下发回拨</button>
+    </template>
+    <p v-if="hint" class="cb-hint" role="status">{{ hint }}</p>
   </div>
 
   <dialog ref="callDialog" class="cb-dialog" aria-labelledby="cb-call-title">
@@ -47,10 +42,7 @@
             {{ callTypeLabel(item.call_type) }} · {{ item.duration_sec || 0 }} 秒
           </li>
         </ul>
-        <div class="cb-actions">
-          <button type="button" class="btn primary btn-sm" @click="send('answer')">接听</button>
-          <button type="button" class="btn btn--soft btn-sm" @click="send('hangup')">挂断</button>
-        </div>
+        <p class="cb-meta">请在工作手机上接听或挂断。</p>
         <p v-if="hint" class="cb-hint">{{ hint }}</p>
       </div>
     </form>
@@ -84,26 +76,31 @@
           <audio controls preload="none" :src="callBridgeAudioUrl(item.id)"></audio>
           <button v-if="!item.draftId" type="button" class="btn btn--soft btn-sm" :disabled="busy" @click="makeDraft(item.id)">生成预建单</button>
         </article>
-        <template v-if="supervisor">
-          <h3 class="cb-subtitle">团队工作机</h3>
-          <p v-if="!team.length" class="cb-meta">当前没有工作机在线记录。</p>
-          <p v-for="item in team" :key="item.deviceId" class="cb-meta">
-            {{ item.deviceId }} · {{ item.online ? '已连接' : '未连接' }} · {{ batteryText(item) }} · {{ heartbeatText(item) }}
-            <span v-if="item.accountUsername"> · {{ item.accountUsername }}</span>
-          </p>
-        </template>
       </div>
     </form>
   </dialog>
+  <CallBridgeTeamDialog v-if="teamOpen && supervisor" :role="role" @close="teamOpen = false" />
+  <CallBridgeSetupGuide
+    v-if="guideOpen"
+    :address="connectionAddress"
+    :device-id="snapshot.deviceId"
+    :apk-available="snapshot.apkAvailable ?? cloudApkAvailable"
+    :credentials-required="snapshot.phoneCredentialsRequired"
+    @close="guideOpen = false"
+  />
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  bindCallBridge, callBridgeAudioUrl, callBridgeCommand, callBridgeDrafts, callBridgeLive, callBridgeTeam,
-  createCallBridgeDraft, openCallBridgeEvents, unbindCallBridge
+  callBridgeAudioUrl, callBridgeCommand, callBridgeDrafts, callBridgeLive,
+  createCallBridgeDraft, openCallBridgeEvents
 } from '../../api/workbench'
-import { batteryText, callTypeLabel, connectionLabel, heartbeatText, ringingKey, shouldOpenRinging } from '../../callbridge/live'
+import CallBridgeTeamDialog from './CallBridgeTeamDialog.vue'
+import { phoneTelemetry } from '../../callbridge/phoneTelemetry'
+import CallBridgePhoneStatus from './CallBridgePhoneStatus.vue'
+import CallBridgeSetupGuide from './CallBridgeSetupGuide.vue'
+import { callTypeLabel, connectionLabel, ringingKey, shouldOpenRinging } from '../../callbridge/live'
 
 const props = defineProps({
   role: { type: String, default: '' }
@@ -113,8 +110,8 @@ const emit = defineEmits(['open-problem'])
 const snapshot = ref({ bound: false, device: null, live: null })
 const drafts = ref([])
 const recordings = ref([])
-const team = ref([])
-const deviceInput = ref('agent_01')
+const teamOpen = ref(false)
+const snapshotError = ref('')
 const dialPhone = ref('')
 const hint = ref('')
 const busy = ref(false)
@@ -122,12 +119,19 @@ const shownRing = ref('')
 const callDialog = ref(null)
 const draftDialog = ref(null)
 const docked = ref(false)
+const guideOpen = ref(false)
+const cloudApkAvailable = Boolean(process.env.VUE_APP_CALLBRIDGE_ADDRESS)
+const connectionAddress = computed(() => snapshot.value.connectionAddress || process.env.VUE_APP_CALLBRIDGE_ADDRESS || '')
+
+function openGuideFromPanel() {
+  document.getElementById('cb-bind-panel')?.hidePopover()
+  guideOpen.value = true
+}
 let stopEvents = null
 let timer = null
 
 const supervisor = computed(() => props.role === 'admin' || props.role === 'dispatcher')
-const device = computed(() => snapshot.value.device || null)
-const online = computed(() => Boolean(device.value && device.value.online))
+const online = computed(() => phoneTelemetry(snapshot.value).online)
 const label = computed(() => connectionLabel(snapshot.value))
 const pendingCount = computed(() => drafts.value.filter(item => item.status === 'pending').length)
 const call = computed(() => snapshot.value.live || null)
@@ -145,14 +149,6 @@ const customerLine = computed(() => {
 })
 const chargerSn = computed(() => (call.value && call.value.customer && call.value.customer.device_sn) || '')
 const recent = computed(() => (call.value && call.value.recent_records) || [])
-const phaseText = computed(() => {
-  const phase = call.value && call.value.phase
-  if (phase === 'ringing') return '来电振铃'
-  if (phase === 'offhook') return '通话中'
-  if (phase === 'dial_ack') return '外呼'
-  return ''
-})
-
 watch(snapshot, value => {
   if (!shouldOpenRinging(shownRing.value, value)) return
   shownRing.value = ringingKey(value)
@@ -161,11 +157,17 @@ watch(snapshot, value => {
 })
 
 async function refresh() {
-  const [live, board] = await Promise.all([callBridgeLive(), callBridgeDrafts()])
-  snapshot.value = live || { bound: false, device: null, live: null }
+  try {
+    const live = await callBridgeLive()
+    snapshot.value = live || { bound: false, device: null, live: null }
+    snapshotError.value = ''
+  } catch (error) {
+    snapshotError.value = '暂时无法读取手机状态'
+    throw error
+  }
+  const board = await callBridgeDrafts()
   drafts.value = (board && board.drafts) || []
   recordings.value = (board && board.recordings) || []
-  if (snapshot.value.deviceId) deviceInput.value = snapshot.value.deviceId
 }
 
 async function run(action) {
@@ -182,12 +184,10 @@ async function run(action) {
   }
 }
 
-function bindPhone() {
-  return run(() => bindCallBridge(deviceInput.value.trim()))
+function openTeam() {
+  teamOpen.value = true
 }
-function unbindPhone() {
-  return run(() => unbindCallBridge())
-}
+
 function send(action, phone) {
   return run(() => callBridgeCommand({ action, phone: phone || '', deviceId: snapshot.value.deviceId || '' }))
 }
@@ -204,10 +204,6 @@ function openTicket(id) {
 async function openDrafts() {
   try {
     await refresh()
-    if (supervisor.value) {
-      const result = await callBridgeTeam()
-      team.value = (result && result.devices) || []
-    }
   } catch (error) {
     hint.value = error && error.message ? error.message : '暂时无法读取预建单'
   }

@@ -48,12 +48,8 @@ public interface CallBridgeMapper {
     List<Map<String, Object>> listDevices();
 
     @Update("UPDATE work_phone_binding SET active = 0, unbound_at = CURRENT_TIMESTAMP(6) "
-        + "WHERE account_username = #{username} AND active = 1")
-    int deactivateAccount(@Param("username") String username);
-
-    @Update("UPDATE work_phone_binding SET active = 0, unbound_at = CURRENT_TIMESTAMP(6) "
-        + "WHERE device_id = #{deviceId} AND active = 1")
-    int deactivateDevice(@Param("deviceId") String deviceId);
+        + "WHERE id = #{id} AND active = 1")
+    int deactivateBinding(@Param("id") long id);
 
     @Insert("INSERT INTO work_phone_binding (account_username, device_id, active) VALUES (#{username}, #{deviceId}, 1)")
     int insertBinding(@Param("username") String username, @Param("deviceId") String deviceId);
@@ -167,9 +163,10 @@ public interface CallBridgeMapper {
         + "FROM work_phone_draft d LEFT JOIN problem p ON p.id = d.problem_id "
         + "LEFT JOIN work_phone_call_record r ON r.id = d.call_record_id "
         + "WHERE d.account_username = #{username} "
-        + "OR (#{deviceId} <> '' AND d.device_id = #{deviceId} AND d.account_username IS NULL) "
+        + "OR (#{deviceId} <> '' AND d.device_id = #{deviceId} AND d.account_username IS NULL AND d.created_at >= #{boundAt,jdbcType=TIMESTAMP}) "
         + "ORDER BY d.id DESC LIMIT 100")
-    List<Map<String, Object>> listDrafts(@Param("username") String username, @Param("deviceId") String deviceId);
+    List<Map<String, Object>> listDrafts(@Param("username") String username, @Param("deviceId") String deviceId,
+                                        @Param("boundAt") Object boundAt);
 
     @Select("SELECT device_id AS deviceId, phone, phase, direction, started_at AS startedAt "
         + "FROM work_phone_live_call WHERE device_id = #{deviceId}")

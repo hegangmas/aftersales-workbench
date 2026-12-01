@@ -21,13 +21,15 @@ final class CallBridgePhoneServlet extends HttpServlet {
     private final CallBridgeRecordingService recordings;
     private final CallBridgeCommandService commands;
     private final ObjectMapper json;
+    private final CallBridgeProperties properties;
 
     CallBridgePhoneServlet(CallBridgeSignalService signals, CallBridgeRecordingService recordings,
-                           CallBridgeCommandService commands, ObjectMapper json) {
+                           CallBridgeCommandService commands, ObjectMapper json, CallBridgeProperties properties) {
         this.signals = signals;
         this.recordings = recordings;
         this.commands = commands;
         this.json = json;
+        this.properties = properties;
     }
 
     static MultipartConfigElement multipartConfig() {
@@ -51,7 +53,15 @@ final class CallBridgePhoneServlet extends HttpServlet {
             write(response, 200, body);
             return;
         }
-        if ("/dial".equals(path) || "/answer".equals(path) || "/hangup".equals(path)) {
+        if ("/answer".equals(path) || "/hangup".equals(path)) {
+            writeError(response, 400, "answer and hangup are handled on the phone");
+            return;
+        }
+        if ("/dial".equals(path)) {
+            if (properties.getApiKey().trim().isEmpty()) {
+                writeError(response, 403, "use authenticated workbench to dial");
+                return;
+            }
             writeCommand(response, path, request.getParameter("deviceId"), request.getParameter("phone"));
             return;
         }

@@ -63,7 +63,7 @@ public class CallBridgePhoneServer implements ApplicationListener<ApplicationRea
             Context context = server.addContext("", doc.getAbsolutePath());
             context.addServletContainerInitializer(new WsSci(), null);
             context.getPipeline().addValve(new CallBridgeApiKeyValve(properties));
-            CallBridgePhoneServlet servlet = new CallBridgePhoneServlet(signals, recordings, commands, json);
+            CallBridgePhoneServlet servlet = new CallBridgePhoneServlet(signals, recordings, commands, json, properties);
             Wrapper wrapper = Tomcat.addServlet(context, "callbridge-phone", servlet);
             wrapper.setMultipartConfigElement(CallBridgePhoneServlet.multipartConfig());
             wrapper.setAsyncSupported(true);

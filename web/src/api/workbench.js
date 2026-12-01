@@ -147,8 +147,8 @@ export const setAccountEnabled = (username, enabled) => request('/accounts/' + e
 export const callBridgeLive = () => request('/callbridge/live')
 export const callBridgeDrafts = () => request('/callbridge/drafts')
 export const callBridgeTeam = () => request('/callbridge/team')
-export const bindCallBridge = deviceId => request('/callbridge/binding', { deviceId })
-export const unbindCallBridge = () => request('/callbridge/binding/unbind', {})
+export const bindCallBridge = (deviceId, username) => request('/callbridge/binding', { deviceId, username })
+export const unbindCallBridge = username => request('/callbridge/binding/unbind', { username })
 export const callBridgeCommand = body => request('/callbridge/commands', body)
 export const createCallBridgeDraft = recordId => request('/callbridge/records/' + encodeURIComponent(recordId) + '/draft', {})
 export function callBridgeAudioUrl(recordId) {

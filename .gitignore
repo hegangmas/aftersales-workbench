@@ -12,3 +12,5 @@ web/dist/
 *.log
 data/callbridge-recordings/
 业务端迭代/
+
+/data/callbridge-app.apk

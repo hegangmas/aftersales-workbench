@@ -34,6 +34,16 @@ class CallBridgeProtocolTest {
     }
 
     @Test
+    void androidPingIsAnApplicationHeartbeat() {
+        PhoneEventParser.Parsed ping = PhoneEventParser.parse(
+            "{\"event\":\"ping\",\"batteryLevel\":77,\"isCharging\":true,\"pendingUploads\":2}");
+        assertEquals("heartbeat", ping.event);
+        assertEquals(Integer.valueOf(77), ping.batteryLevel);
+        assertEquals(Integer.valueOf(2), ping.pendingUploads);
+        assertEquals("拨号失败", PhoneEventParser.parse("{\"event\":\"dial_failed\"}").stateText);
+    }
+
+    @Test
     void emptyApiKeyAllowsAndConfiguredKeyChecksHeaderOrQuery() {
         assertTrue(CallBridgeApiKeys.allows("", null, null));
         assertTrue(CallBridgeApiKeys.allows("  ", "nope", null));

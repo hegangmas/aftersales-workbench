@@ -78,25 +78,6 @@ public class CallBridgeSignalService {
         log.info("callbridge phone event device={} event={}", deviceId, parsed.event.isEmpty() ? "text" : parsed.event);
     }
 
-    @Transactional
-    public void markOutgoing(String deviceId, String phone) {
-        String caller = CallBridgePhones.normalize(phone);
-        Map<String, Object> live = mapper.findLive(deviceId);
-        LocalDateTime started = live == null ? LocalDateTime.now() : asTime(live.get("startedAt"));
-        String direction = live == null ? "outgoing" : CallBridgeViews.text(live.get("direction"));
-        if (!"incoming".equals(direction)) {
-            direction = "outgoing";
-        }
-        writeLive(deviceId, live == null, caller.isEmpty() && live != null ? CallBridgeViews.text(live.get("phone")) : caller,
-            "dial_ack", direction, started);
-        Map<String, Object> current = mapper.findDevice(deviceId);
-        if (current != null) {
-            Map<String, Object> row = merged(deviceId, current, 1, null, "外呼", LocalDateTime.now(), null, null, null, false);
-            saveDevice(false, row);
-            publishDevice(deviceId);
-        }
-    }
-
     public Map<String, Object> live(String username) {
         Map<String, Object> binding = mapper.findActiveByAccount(username);
         String deviceId = binding == null ? "" : CallBridgeViews.text(binding.get("deviceId"));
@@ -104,7 +85,12 @@ public class CallBridgeSignalService {
         out.put("bound", Boolean.valueOf(binding != null));
         out.put("deviceId", deviceId);
         Map<String, Object> device = deviceId.isEmpty() ? null : mapper.findDevice(deviceId);
-        out.put("device", CallBridgeViews.device(device, binding == null ? null : username));
+        Map<String, Object> deviceView = CallBridgeViews.device(device, binding == null ? null : username);
+        if (!sockets.online(deviceId)) {
+            deviceView.put("online", Boolean.FALSE);
+            deviceView.put("state", "离线");
+        }
+        out.put("device", deviceView);
         out.put("live", deviceId.isEmpty() ? null : liveSnapshot(deviceId));
         return out;
     }
@@ -127,7 +113,7 @@ public class CallBridgeSignalService {
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<String, Object>();
             item.put("deviceId", CallBridgeViews.text(row.get("deviceId")));
-            item.put("online", Boolean.valueOf(CallBridgeViews.flag(row.get("online"))));
+            item.put("online", Boolean.valueOf(sockets.online(CallBridgeViews.text(row.get("deviceId")))));
             item.put("state", CallBridgeViews.text(row.get("state")));
             item.put("batteryLevel", CallBridgeViews.integer(row.get("batteryLevel")));
             item.put("isCharging", Boolean.valueOf(CallBridgeViews.flag(row.get("isCharging"))));

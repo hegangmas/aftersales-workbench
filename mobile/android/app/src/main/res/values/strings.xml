@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">CallBridge</string>
+    <string name="app_subtitle">HyperOS 售后工作台桥接助手</string>
+
+    <!-- 顶部状态栏 -->
+    <string name="status_connected">已连接</string>
+    <string name="status_reconnecting">重连中</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="action_start_service">开始值班</string>
+    <string name="action_stop_service">结束值班</string>
+    <string name="label_device_id_short">设备：%1$s</string>
+    <string name="label_call_state">通话：%1$s</string>
+    <string name="label_last_heartbeat">最近发送心跳：%1$s</string>
+    <string name="label_reconnect_count">累计重连：%1$d 次</string>
+    <string name="label_pending_uploads">待传队列：%1$d</string>
+    <string name="label_uploaded_total">已传：%1$d</string>
+    <string name="label_battery_charging">%1$d%% 充电中</string>
+    <string name="label_battery_normal">%1$d%%</string>
+    <string name="call_state_idle">空闲</string>
+    <string name="call_state_ringing">来电振铃</string>
+    <string name="call_state_offhook">拨号或通话中</string>
+
+    <!-- 工作台极简配置 -->
+    <string name="section_configuration">工作台配置</string>
+    <string name="badge_auto_saved">自动保存</string>
+    <string name="label_device_id">设备 / 坐席 ID</string>
+    <string name="label_server_host">服务器地址（IP:端口）</string>
+    <string name="placeholder_server_host">例如 192.168.1.100:8000</string>
+    <string name="label_recording_dir">系统录音目录路径</string>
+    <string name="label_scan_delay_sec">挂机扫描延迟：%1$d 秒</string>
+    <string name="hint_scan_delay_sec">等待 HyperOS 完成录音落盘（1–10 秒）</string>
+    <string name="label_heartbeat_sec">心跳间隔（秒）</string>
+    <string name="label_auto_start_boot">开机自动启动服务</string>
+    <string name="desc_auto_start_boot">手机重启后自动拉起前台服务并连接工作台</string>
+    <string name="action_test_connection">测试连接</string>
+    <string name="action_testing_connection">检测中…</string>
+    <string name="action_apply_reconnect">重新连接</string>
+    <string name="cd_reset_defaults">恢复默认配置</string>
+    <string name="cd_reconnect_ws">按当前配置重连 WebSocket</string>
+    <string name="derived_endpoints_preview">WS: %1$s\n上传: %2$s</string>
+
+    <!-- 待传 / 失败队列 -->
+    <string name="section_upload_queue">待上传 / 失败队列</string>
+    <string name="action_retry_all">全部重试</string>
+    <string name="action_retry_single">重试</string>
+    <string name="action_clear_done">清除已成功</string>
+    <string name="queue_summary_pending">%1$d 条待处理</string>
+    <string name="queue_summary_clear">队列已清空</string>
+    <string name="queue_empty_hint">当前没有待上传或失败的录音任务</string>
+    <string name="upload_status_pending">待上传</string>
+    <string name="upload_status_uploading">上传中</string>
+    <string name="upload_status_success">已成功</string>
+    <string name="upload_status_failed">上传失败</string>
+
+    <!-- 权限与保活检查清单 -->
+    <string name="section_permissions">权限与保活检查</string>
+    <string name="perm_ready_summary">已就绪 %1$d/%2$d</string>
+    <string name="perm_phone_title">电话与通话记录</string>
+    <string name="perm_phone_desc">用于点击外呼、通话状态上报及读取通话元数据</string>
+    <string name="perm_notifications_title">通知权限</string>
+    <string name="perm_notifications_desc">展示前台服务常驻连接状态通知</string>
+    <string name="perm_all_files_title">所有文件访问权限</string>
+    <string name="perm_all_files_desc">直接读取小米 / HyperOS 系统通话录音文件</string>
+    <string name="perm_battery_title">忽略电池优化</string>
+    <string name="perm_battery_desc">防止系统休眠断开 WebSocket 长连接</string>
+    <string name="badge_granted">已授权</string>
+    <string name="badge_missing">未授权</string>
+    <string name="action_grant">去授权</string>
+    <string name="action_configure">去设置</string>
+    <string name="hyperos_tip_title">小米 HyperOS 保活提示</string>
+    <string name="hyperos_tip_desc">建议在「应用信息」中开启「自启动」，将省电策略设为「无限制」，并在多任务界面下拉锁定本应用后台，避免锁屏杀进程。</string>
+    <string name="action_open_app_info">打开应用信息</string>
+
+    <!-- 实时日志与测试控制 -->
+    <string name="section_live_logs">实时排错日志</string>
+    <string name="label_log_count">%1$d 条</string>
+    <string name="action_scan_upload">扫描并上传待传</string>
+    <string name="action_scanning">扫描中…</string>
+    <string name="action_clear_logs">清空日志</string>
+    <string name="empty_logs_title">暂无运行日志</string>
+    <string name="empty_logs_hint">启动服务、测试连接或点击手动扫描后，将在此实时显示连接事件、目录排错信息与上传结果。</string>
+
+    <!-- 前台服务通知 -->
+    <string name="notif_channel_name">CallBridge 桥接服务</string>
+    <string name="notif_channel_desc">保持与局域网工作台的 WebSocket 连接并自动上传系统通话录音</string>
+    <string name="notif_title">CallBridge · %1$s</string>
+    <string name="notif_text_connected">坐席 %1$s 已连线 · 正在监听通话与录音</string>
+    <string name="notif_text_reconnecting">坐席 %1$s 重连中 · 第 %2$d 次尝试</string>
+    <string name="notif_text_disconnected">坐席 %1$s 未连接工作台</string>
+    <string name="notif_action_stop">停止服务</string>
+</resources>

@@ -87,13 +87,19 @@ class CallBridgePhoneServerTest {
         jdbc.update("DELETE FROM work_phone_draft WHERE device_id LIKE 'cb-it-%' OR phone LIKE '1390000%'");
         jdbc.update("DELETE FROM work_phone_call_record WHERE device_id LIKE 'cb-it-%'");
         jdbc.update("DELETE FROM work_phone_live_call WHERE device_id LIKE 'cb-it-%'");
-        jdbc.update("DELETE FROM work_phone_binding WHERE device_id LIKE 'cb-it-%' OR account_username IN ('operator', 'cbagent')");
+        jdbc.update("DELETE FROM work_phone_binding WHERE device_id LIKE 'cb-it-%' OR account_username IN ('cboperator', 'cbagent')");
         jdbc.update("DELETE FROM work_phone_device WHERE device_id LIKE 'cb-it-%'");
         jdbc.update("DELETE FROM problem WHERE id LIKE 'cb-it-%'");
         jdbc.update("DELETE FROM customer_profile WHERE id LIKE 'CUST-CB-%'");
         jdbc.update("INSERT INTO account (username, password_hash, role, enabled) "
+            + "SELECT 'cboperator', password_hash, 'operator', 1 FROM account WHERE username = 'operator' "
+            + "ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = 'operator', enabled = 1");
+        jdbc.update("INSERT INTO account (username, password_hash, role, enabled) "
             + "SELECT 'cbagent', password_hash, 'operator', 1 FROM account WHERE username = 'operator' "
             + "ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = 'operator', enabled = 1");
+        jdbc.update("INSERT INTO account (username, password_hash, role, enabled) "
+            + "SELECT 'cbadmin', password_hash, 'admin', 1 FROM account WHERE username = 'operator' "
+            + "ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), role = 'admin', enabled = 1");
     }
 
     @Test
@@ -112,7 +118,7 @@ class CallBridgePhoneServerTest {
         HttpResult foreign = http("GET", "/api/callbridge/live", null, "test-key");
         assertEquals(404, foreign.status);
 
-        MockHttpSession operator = login("operator");
+        MockHttpSession operator = login("cboperator");
         mvc.perform(post("/api/upload").session(operator).header("X-CSRF-TOKEN", csrf(operator))
                 .contentType(MediaType.TEXT_PLAIN).content("nope"))
             .andExpect(status().isNotFound());
@@ -121,6 +127,9 @@ class CallBridgePhoneServerTest {
         jdbc.update("INSERT INTO problem (id, scenario, title, category, channel, description, kind, state, owner, device, customer_id) "
             + "VALUES ('cb-it-open', 'V11-STRICT', '在途测试', '无法充电', '400', '已有在途', 'fault', 'processing', 'agent', 'SIM-CB-IT', 'CUST-CB-1')");
         int problemsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM problem", Integer.class).intValue();
+
+        MockHttpSession admin = login("cbadmin");
+        bind(admin, "cboperator", "cb-it-up").andExpect(status().isOk());
 
         HttpResult first = upload("cb-it-up", "13900001111", "incoming", "open.mp3", "0123456789".getBytes(StandardCharsets.UTF_8), "test-key");
         assertEquals(200, first.status);
@@ -154,9 +163,6 @@ class CallBridgePhoneServerTest {
             "SELECT COUNT(*) FROM work_phone_draft WHERE call_record_id = ?", Integer.class, outgoingId.longValue()));
         assertEquals(Integer.valueOf(problemsBefore), jdbc.queryForObject("SELECT COUNT(*) FROM problem", Integer.class));
 
-        mvc.perform(post("/api/callbridge/binding").session(operator).header("X-CSRF-TOKEN", csrf(operator))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"deviceId\":\"cb-it-up\"}"))
-            .andExpect(status().isOk());
         byte[] audio = mvc.perform(get("/api/callbridge/recordings/" + recordId.longValue() + "/audio")
                 .session(operator).header("Range", "bytes=0-3"))
             .andExpect(status().isPartialContent())
@@ -176,27 +182,22 @@ class CallBridgePhoneServerTest {
 
     @Test
     void bindingIsExclusiveAndRingingReachesOnlyTheBoundAgent() throws Exception {
-        MockHttpSession operator = login("operator");
+        MockHttpSession operator = login("cboperator");
         MockHttpSession other = login("cbagent");
-        bind(operator, "cb-it-a");
-        bind(other, "cb-it-a");
-        assertEquals("cbagent", jdbc.queryForObject(
+        MockHttpSession admin = login("cbadmin");
+        bind(other, "cbagent", "cb-it-a").andExpect(status().isForbidden());
+        bind(admin, "cboperator", "cb-it-a").andExpect(status().isOk());
+        bind(admin, "cbagent", "cb-it-a").andExpect(status().isConflict());
+        bind(admin, "cboperator", "cb-it-b").andExpect(status().isConflict());
+        assertEquals("cboperator", jdbc.queryForObject(
             "SELECT account_username FROM work_phone_binding WHERE device_id = 'cb-it-a' AND active = 1", String.class));
-        assertEquals(Integer.valueOf(0), jdbc.queryForObject(
-            "SELECT COUNT(*) FROM work_phone_binding WHERE account_username = 'operator' AND active = 1", Integer.class));
-        bind(operator, "cb-it-b");
-        bind(operator, "cb-it-a");
-        assertEquals("operator", jdbc.queryForObject(
-            "SELECT account_username FROM work_phone_binding WHERE device_id = 'cb-it-a' AND active = 1", String.class));
-        assertEquals(Integer.valueOf(0), jdbc.queryForObject(
-            "SELECT COUNT(*) FROM work_phone_binding WHERE account_username = 'cbagent' AND active = 1", Integer.class));
 
         WebSocketContainer container = ContainerProvider.getWebSocketContainer();
         Grabber grabber = new Grabber();
         Session socket = container.connectToServer(grabber, URI.create(
             "ws://127.0.0.1:" + phoneServer.getPort() + "/ws?deviceId=cb-it-a&apiKey=test-key"));
         try {
-            socket.getBasicRemote().sendText("{\"event\":\"heartbeat\",\"batteryLevel\":77,\"isCharging\":false,\"pendingUploads\":1}");
+            socket.getBasicRemote().sendText("{\"event\":\"ping\",\"batteryLevel\":77,\"isCharging\":false,\"pendingUploads\":1}");
             waitUntil(new BooleanSupplier() {
                 @Override
                 public boolean getAsBoolean() {
@@ -213,7 +214,7 @@ class CallBridgePhoneServerTest {
             });
             String outsider = read(other, "/api/callbridge/live");
             assertFalse(outsider.contains("13900004444"));
-            String team = read(operator, "/api/callbridge/team");
+            String team = read(admin, "/api/callbridge/team");
             assertTrue(team.contains("cb-it-a"));
             assertFalse(team.contains("13900004444"));
             socket.getBasicRemote().sendText("{\"event\":\"idle\"}");
@@ -240,10 +241,10 @@ class CallBridgePhoneServerTest {
         }
     }
 
-    private void bind(MockHttpSession session, String deviceId) throws Exception {
-        mvc.perform(post("/api/callbridge/binding").session(session).header("X-CSRF-TOKEN", csrf(session))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"deviceId\":\"" + deviceId + "\"}"))
-            .andExpect(status().isOk());
+    private org.springframework.test.web.servlet.ResultActions bind(MockHttpSession session, String username, String deviceId) throws Exception {
+        return mvc.perform(post("/api/callbridge/binding").session(session).header("X-CSRF-TOKEN", csrf(session))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"username\":\"" + username + "\",\"deviceId\":\"" + deviceId + "\"}"));
     }
 
     private String read(MockHttpSession session, String path) {

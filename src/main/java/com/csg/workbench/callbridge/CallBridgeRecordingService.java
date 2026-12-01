@@ -162,7 +162,7 @@ public class CallBridgeRecordingService {
     public Map<String, Object> board(String username) {
         Map<String, Object> binding = mapper.findActiveByAccount(username);
         String deviceId = binding == null ? "" : CallBridgeViews.text(binding.get("deviceId"));
-        List<Map<String, Object>> drafts = mapper.listDrafts(username, deviceId);
+        List<Map<String, Object>> drafts = mapper.listDrafts(username, deviceId, binding == null ? null : binding.get("boundAt"));
         List<Map<String, Object>> draftViews = new ArrayList<Map<String, Object>>();
         Map<Long, Long> draftByRecord = new LinkedHashMap<Long, Long>();
         for (Map<String, Object> draft : drafts) {
@@ -176,7 +176,10 @@ public class CallBridgeRecordingService {
         List<Map<String, Object>> recordings = new ArrayList<Map<String, Object>>();
         if (!deviceId.isEmpty()) {
             for (Map<String, Object> record : mapper.recentByDevice(deviceId)) {
-                recordings.add(recordView(record, draftByRecord.get(CallBridgeViews.longValue(record.get("id")))));
+                Long id = CallBridgeViews.longValue(record.get("id"));
+                if (isFromBinding(record, binding) || draftByRecord.containsKey(id)) {
+                    recordings.add(recordView(record, draftByRecord.get(id)));
+                }
             }
         }
         Map<String, Object> out = new LinkedHashMap<String, Object>();
@@ -318,11 +321,19 @@ public class CallBridgeRecordingService {
     private boolean canListen(String username, Map<String, Object> record) {
         String deviceId = CallBridgeViews.text(record.get("deviceId"));
         Map<String, Object> binding = mapper.findActiveByAccount(username);
-        if (binding != null && deviceId.equals(CallBridgeViews.text(binding.get("deviceId")))) {
+        if (binding != null && deviceId.equals(CallBridgeViews.text(binding.get("deviceId")))
+            && isFromBinding(record, binding)) {
             return true;
         }
         Long recordId = CallBridgeViews.longValue(record.get("id"));
         return recordId != null && mapper.findDraftOwner(recordId.longValue(), username) != null;
+    }
+
+    private static boolean isFromBinding(Map<String, Object> record, Map<String, Object> binding) {
+        Object created = record.get("createdAt");
+        Object bound = binding.get("boundAt");
+        return created != null && bound != null
+            && CallBridgeViews.epochMillis(created) >= CallBridgeViews.epochMillis(bound);
     }
 
     private String boundAccount(String deviceId) {

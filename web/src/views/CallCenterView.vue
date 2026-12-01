@@ -2,6 +2,7 @@
   <section class="panel">
     <h2>通话中心</h2>
     <p class="stage-note">话机离线时，来电仍可在工作手机补录；这里只展示已同步的通话，不启用中间号。</p>
+    <CallBridgePhoneStatus :snapshot="phone" :failed="phoneUnavailable" />
     <p v-if="error" class="error">{{ error }}</p>
     <div v-else class="kpi-grid">
       <article class="panel"><p class="muted">呼入</p><strong>{{ body.incoming || 0 }}</strong></article>
@@ -34,19 +35,39 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { fetchCallCenter } from '../api/workbench'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { callBridgeLive, fetchCallCenter } from '../api/workbench'
+import CallBridgePhoneStatus from '../components/callbridge/CallBridgePhoneStatus.vue'
 
 defineEmits(['open'])
 const body = ref({})
 const error = ref('')
+const phone = ref(null)
+const phoneUnavailable = ref(false)
+let phoneTimer
+let loadingPhone = false
+async function refreshPhone() {
+  if (loadingPhone || document.visibilityState === 'hidden') return
+  loadingPhone = true
+  try {
+    phone.value = await callBridgeLive()
+    phoneUnavailable.value = false
+  } catch {
+    phoneUnavailable.value = true
+  } finally {
+    loadingPhone = false
+  }
+}
 function direction(value) {
   if (value === 'outgoing') return '呼出'
   if (value === 'missed') return '未接'
   return '呼入'
 }
 onMounted(async () => {
+  refreshPhone()
+  phoneTimer = window.setInterval(refreshPhone, 5000)
   try { body.value = await fetchCallCenter() }
   catch (err) { error.value = err.message || '通话记录暂不可用' }
 })
+onUnmounted(() => window.clearInterval(phoneTimer))
 </script>

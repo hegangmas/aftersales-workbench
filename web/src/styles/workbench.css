@@ -1476,3 +1476,85 @@ form.settled .secret:has(input:user-invalid) + .error-msg { display: none; }
 .cb-row, .cb-draft { display: grid; gap: 6px; }
 .cb-draft audio, .cb-draft p { margin: 0; }
 .cb-dialog button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.topbar .topbar-right {
+  --top-control-height: 36px;
+  --top-control-radius: 8px;
+  --top-control-border: rgba(227, 246, 243, .42);
+  --top-control-fill: rgba(255, 255, 255, .08);
+  gap: 8px;
+}
+.topbar #callbridge-status-slot .cb-status-wrap { gap: 8px; flex-wrap: wrap; }
+
+.topbar .topbar-right > .btn.primary,
+.topbar .topbar-right > .bell-btn,
+.topbar .topbar-right > .agent-status-select,
+.topbar .topbar-right .nav-dropdown > .top-link,
+.topbar #callbridge-status-slot .cb-status,
+.topbar #callbridge-status-slot .cb-guide-btn,
+.topbar #callbridge-status-slot .cb-draft-btn {
+  box-sizing: border-box;
+  height: var(--top-control-height);
+  min-height: var(--top-control-height);
+  border: 1px solid var(--top-control-border);
+  border-radius: var(--top-control-radius);
+  box-shadow: none;
+  background-color: var(--top-control-fill);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.topbar #callbridge-status-slot :is(.cb-status, .cb-guide-btn, .cb-draft-btn),
+.topbar .topbar-right .nav-dropdown > .top-link,
+.topbar .topbar-right > .btn.primary,
+.topbar .topbar-right > .bell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+.topbar .topbar-right > .bell-btn { width: var(--top-control-height); padding: 0; }
+.topbar #callbridge-status-slot a.cb-guide-btn { text-decoration: none; }
+.topbar .topbar-right > .agent-status-select option { color: #153a39; background: #fff; }
+.topbar #callbridge-status-slot .cb-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #ffca85;
+}
+.topbar #callbridge-status-slot .cb-status.is-on::before { background: #99e3c1; }
+
+.topbar .topbar-right > .btn.primary {
+  background: #e9f8f5;
+  border-color: #e9f8f5;
+  color: #07594f;
+}
+.topbar .topbar-right > .btn.primary:hover { background: #fff; border-color: #fff; color: #07594f; }
+.topbar .topbar-right :is(.cb-status, .cb-guide-btn, .cb-draft-btn, .bell-btn, .agent-status-select, .top-link):hover {
+  background-color: rgba(255, 255, 255, .17);
+  border-color: rgba(227, 246, 243, .68);
+  color: #fff;
+}
+.topbar .topbar-right :is(button, select, a):focus-visible { outline: 2px solid #c8f6ee; outline-offset: 2px; }
+
+.cb-setup ol { margin: 0; padding-left: 24px; }
+.cb-setup li { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.cb-setup h3 { font-size: var(--fs-title-sm); margin: 0 0 5px; }
+.cb-setup p { margin: 5px 0; }
+.cb-setup-note { background: #fff0de; color: #7c3812; padding: 10px 12px; border-radius: var(--radius-md); }
+.cb-setup summary { cursor: pointer; font-weight: 650; }
+.cb-setup-address strong { overflow-wrap: anywhere; }
+.cb-phone-summary { margin: 12px 0 16px; padding: 14px 16px; background: #f1f7f6; border-radius: 10px; color: #183b37; }
+.cb-phone-summary-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.cb-phone-summary-head h3 { margin: 0; font-size: 16px; }
+.cb-phone-summary-status { padding: 2px 9px; border-radius: 12px; background: #fff0de; color: #7c3812; font-size: 13px; font-weight: 650; }
+.cb-phone-summary-status.is-online { background: #dcefe7; color: #075b4b; }
+.cb-phone-summary-grid { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px 16px; }
+.cb-phone-summary-grid dt { color: #4a645f; font-size: 13px; }
+.cb-phone-summary-grid dd { margin: 3px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+#cb-bind-panel.cb-phone-summary-ready > p.cb-meta:first-of-type { display: none; }
+#cb-bind-panel .cb-phone-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }

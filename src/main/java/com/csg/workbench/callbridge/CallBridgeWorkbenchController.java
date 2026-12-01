@@ -1,10 +1,16 @@
 package com.csg.workbench.callbridge;
 
+import com.csg.workbench.account.AccountService;
 import com.csg.workbench.auth.Permissions;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.servlet.http.HttpServletRequest;
@@ -30,21 +36,49 @@ public class CallBridgeWorkbenchController {
     private final CallBridgeRecordingService recordings;
     private final CallBridgeCommandService commands;
     private final CallBridgeEventHub events;
+    private final CallBridgeProperties properties;
+    private final AccountService accounts;
 
     public CallBridgeWorkbenchController(CallBridgeBindingService bindings, CallBridgeSignalService signals,
                                          CallBridgeRecordingService recordings, CallBridgeCommandService commands,
-                                         CallBridgeEventHub events) {
+                                         CallBridgeEventHub events, CallBridgeProperties properties,
+                                         AccountService accounts) {
         this.bindings = bindings;
         this.signals = signals;
         this.recordings = recordings;
         this.commands = commands;
         this.events = events;
+        this.properties = properties;
+        this.accounts = accounts;
     }
 
     @GetMapping("/api/callbridge/live")
     public Map<String, Object> live(Authentication auth) {
         requireInternal(auth);
-        return signals.live(auth.getName());
+        Map<String, Object> body = signals.live(auth.getName());
+        body.put("connectionAddress", properties.getAdvertisedAddress());
+        body.put("apkAvailable", Files.isRegularFile(apkFile()) && Files.isReadable(apkFile()));
+        body.put("phoneCredentialsRequired", !properties.getApiKey().trim().isEmpty());
+        return body;
+    }
+
+    @GetMapping("/api/callbridge/app.apk")
+    public ResponseEntity<Resource> downloadApk(Authentication auth) throws IOException {
+        requireInternal(auth);
+        Path file = apkFile();
+        if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "管理员尚未发布安卓安装包");
+        }
+        return ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=CallBridge-Redmi.apk")
+            .header("Cache-Control", "private, no-store")
+            .contentType(MediaType.parseMediaType("application/vnd.android.package-archive"))
+            .contentLength(Files.size(file))
+            .body(new FileSystemResource(file));
+    }
+
+    private Path apkFile() {
+        return Paths.get(properties.getApkPath());
     }
 
     @GetMapping("/api/callbridge/team")
@@ -52,6 +86,12 @@ public class CallBridgeWorkbenchController {
         requireSupervisor(auth);
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("devices", signals.team());
+        body.put("employees", accounts.assignable().stream()
+            .filter(account -> !"provider".equals(account.get("role")) && !"oem".equals(account.get("role")))
+            .map(account -> CallBridgeViews.text(account.get("username")))
+            .collect(java.util.stream.Collectors.toList()));
+        body.put("connectionAddress", properties.getAdvertisedAddress());
+        body.put("phonePort", properties.getPort());
         return body;
     }
 
@@ -70,21 +110,31 @@ public class CallBridgeWorkbenchController {
     @PostMapping("/api/callbridge/binding")
     public Map<String, Object> bind(Authentication auth, @Valid @RequestBody BindRequest request) {
         requireInternal(auth);
-        return bindings.bind(auth.getName(), request.deviceId);
+        requireAdmin(auth);
+        String username = request.username == null || request.username.trim().isEmpty()
+            ? auth.getName() : request.username.trim();
+        Map<String, Object> account = accounts.find(username);
+        if (account == null || !CallBridgeViews.flag(account.get("enabled"))
+            || "provider".equals(account.get("role")) || "oem".equals(account.get("role"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效的在用员工账号");
+        }
+        return bindings.bind(username, request.deviceId);
     }
 
     @PostMapping("/api/callbridge/binding/unbind")
-    public Map<String, Object> unbind(Authentication auth) {
-        requireInternal(auth);
-        return bindings.unbind(auth.getName());
+    public Map<String, Object> unbind(Authentication auth, @RequestBody(required = false) BindRequest request) {
+        requireAdmin(auth);
+        String username = request == null || request.username == null || request.username.trim().isEmpty()
+            ? auth.getName() : request.username.trim();
+        return bindings.unbind(username);
     }
 
     @PostMapping("/api/callbridge/commands")
     public Map<String, Object> command(Authentication auth, @Valid @RequestBody CommandRequest request) {
         requireInternal(auth);
         String action = request.action == null ? "" : request.action.trim();
-        if (!"dial".equals(action) && !"answer".equals(action) && !"hangup".equals(action)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "指令只支持拨打、接听或挂断");
+        if (!"dial".equals(action)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前手机端仅支持下发回拨任务，请在手机上接听或挂断");
         }
         String deviceId = request.deviceId == null ? "" : request.deviceId.trim();
         Map<String, Object> live = signals.live(auth.getName());
@@ -185,7 +235,14 @@ public class CallBridgeWorkbenchController {
         return "admin".equals(role) || "dispatcher".equals(role);
     }
 
+    private static void requireAdmin(Authentication auth) {
+        if (!"admin".equals(Permissions.primaryRoleFromAuthorities(auth))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "请联系管理员分配或更换工作手机");
+        }
+    }
+
     public static class BindRequest {
+        public String username;
         @NotBlank(message = "请填写工作机编号")
         public String deviceId;
     }

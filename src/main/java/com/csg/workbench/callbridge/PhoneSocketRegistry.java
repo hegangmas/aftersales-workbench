@@ -23,6 +23,10 @@ public class PhoneSocketRegistry {
         sessions.remove(deviceId, session);
     }
 
+    public boolean isCurrent(String deviceId, Session session) {
+        return sessions.get(deviceId) == session && session.isOpen();
+    }
+
     public boolean online(String deviceId) {
         Session session = sessions.get(deviceId);
         return session != null && session.isOpen();
