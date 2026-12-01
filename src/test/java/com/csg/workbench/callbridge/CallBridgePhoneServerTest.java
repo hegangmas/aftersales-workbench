@@ -266,7 +266,9 @@ class CallBridgePhoneServerTest {
         bind(admin, "cbquality", "cb-list-q").andExpect(status().isOk());
         bind(admin, "cbengineer", "cb-list-e").andExpect(status().isOk());
 
-        HttpResult own = upload("cb-list-a", "13700001111", "incoming", "13700001111-own.mp3", "own".getBytes(StandardCharsets.UTF_8), "test-key");
+        long startedAt = 1_700_000_000_000L;
+        HttpResult own = upload("cb-list-a", "13700001111", "incoming", "13700001111-own.mp3",
+            "own".getBytes(StandardCharsets.UTF_8), "test-key", Long.valueOf(startedAt));
         assertEquals(200, own.status);
         Number ownId = JsonPath.read(own.body, "$.recordId");
         HttpResult other = upload("cb-list-b", "13700002222", "outgoing", "13700002222-other.mp3", "oth".getBytes(StandardCharsets.UTF_8), "test-key");
@@ -284,6 +286,11 @@ class CallBridgePhoneServerTest {
             Long.valueOf(histId));
 
         String operatorCalls = readOk(operator, "/api/callbridge/calls");
+        String startPath = "$.items[?(@.phone == '13700001111')].callStartedAt";
+        java.time.LocalDateTime expectedStart = java.time.LocalDateTime.ofInstant(
+            java.time.Instant.ofEpochMilli(startedAt), java.time.ZoneId.systemDefault());
+        assertEquals(java.util.Collections.singletonList(expectedStart.format(CallBridgeViews.ISO)),
+            JsonPath.read(operatorCalls, startPath));
         assertEquals("own", JsonPath.read(operatorCalls, "$.scope"));
         assertEquals(2, numberAt(operatorCalls, "$.incoming"));
         assertEquals(1, numberAt(operatorCalls, "$.outgoing"));
@@ -412,12 +419,20 @@ class CallBridgePhoneServerTest {
     }
 
     private HttpResult upload(String deviceId, String phone, String callType, String fileName, byte[] body, String apiKey) throws Exception {
+        return upload(deviceId, phone, callType, fileName, body, apiKey, null);
+    }
+
+    private HttpResult upload(String deviceId, String phone, String callType, String fileName, byte[] body,
+                              String apiKey, Long callTimestamp) throws Exception {
         String boundary = "----CallBridgeBoundary";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         field(out, boundary, "deviceId", deviceId);
         field(out, boundary, "phone", phone);
         field(out, boundary, "callType", callType);
         field(out, boundary, "durationSec", "12");
+        if (callTimestamp != null) {
+            field(out, boundary, "callTimestamp", callTimestamp.toString());
+        }
         field(out, boundary, "fileName", fileName);
         out.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.UTF_8));
         out.write(("Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n").getBytes(StandardCharsets.UTF_8));

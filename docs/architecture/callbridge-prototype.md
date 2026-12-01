@@ -29,6 +29,12 @@
 
 启动仍是 `mvn spring-boot:run`，再在 `web/` 执行 `npm run serve`。
 
+## 阿里云共用网页端口
+
+在 Nginx 工作台站点加载 `deploy/nginx-callbridge-phone.inc`，手机地址使用 `http://<工作台主机>/callbridge-phone`。Nginx 只公开该前缀下的 `/health`、`/ws`、`/api/upload`，并转到 Java 的本机 8000。网页 API 仍走 8788。部署时设置 `CALLBRIDGE_BIND=127.0.0.1` 和 `CALLBRIDGE_ADVERTISED_ADDRESS`，员工在「手机配置」复制地址。
+
+Android 新版保留地址路径，HTTP 与 WS 或 HTTPS 与 WSS 成对使用。局域网联调时仍可填写 `http://<局域网 IP>:8000`。公网 HTTP 的共用入口用于当前测试环境。
+
 ## 把现有 App 指过来
 
 1. App 的服务根地址填 `http://<电脑局域网 IP>:8000`，不要带 `/api`，也不要填 8788。
@@ -55,8 +61,8 @@ curl -s http://127.0.0.1:8000/health
 
 - 安卓使用 `GET /health`、`WS /ws?deviceId=`、`POST /api/upload`。线上地址由 `CALLBRIDGE_ADVERTISED_ADDRESS` 配置，员工页直接显示该值；团队页的网页主机及端口只是候选。
 - 安卓业务心跳事件名是 `ping`。服务端归一为 `heartbeat`，更新电量、充电状态和待传数，同时保留已有通话阶段。
-- 安卓只执行 `action=dial`，员工确认后才启动拨号。收到 `dial_ack` 只代表拨号已交给系统电话。接听和挂断在手机上完成。
-- 录音文件通过 multipart 上传，安卓额外传送 `callTimestamp`。当前服务端兼容接收但未保存该字段，录音去重仍按原有文件键。通话与录音一一关联及自动回传留到下一阶段。
+- 安卓回拨仍需手机确认。`dial_ack` 表示已交给系统电话。新版取得电话控制权限后，网页可向本人绑定的手机发送 `answer`、`hangup`，并通过手机回执及通话事件分别判断请求是否受理、状态是否变化。
+- 录音文件通过 multipart 上传，安卓额外传送 `callTimestamp`。服务端将该字段存为实际通话时间，历史缺失值显示未知，上传时间单独保留。值班期间手机只自动上传可通过通话记录及文件名唯一匹配的录音。录音去重仍按原有文件键。
 - 当前安卓版本只使用 HTTP/WS，未携带设备凭据。现阶段在受控网络内联调。公网员工接入需要手机端 HTTPS/WSS 与独立设备凭据。
 
 ## 预建单怎么出现

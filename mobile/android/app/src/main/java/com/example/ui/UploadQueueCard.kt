@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +55,7 @@ fun UploadQueueCard(
     onRetryAll: () -> Unit,
     onClearCompleted: () -> Unit,
     modifier: Modifier = Modifier,
+    alwaysExpanded: Boolean = false,
 ) {
     val pendingOrFailedCount = items.count { it.status != UploadStatus.SUCCESS }
     val retryableCount = items.count { it.status == UploadStatus.PENDING || it.status == UploadStatus.FAILED }
@@ -84,7 +87,7 @@ fun UploadQueueCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { expanded = !expanded }
+                    .then(if (alwaysExpanded) Modifier else Modifier.clickable { expanded = !expanded })
                     .padding(vertical = 4.dp)
                     .testTag("upload_queue_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +105,7 @@ fun UploadQueueCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = stringResource(R.string.section_upload_queue),
+                        text = if (alwaysExpanded) "录音记录" else stringResource(R.string.section_upload_queue),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -123,14 +126,14 @@ fun UploadQueueCard(
                     }
                 }
 
-                Icon(
+                if (!alwaysExpanded) Icon(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = if (expanded) "收起上传队列" else "展开上传队列",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(visible = alwaysExpanded || expanded) {
                 Column(modifier = Modifier.padding(top = 10.dp)) {
                     if (retryableCount > 0 || completedCount > 0) {
                         Row(
@@ -207,6 +210,7 @@ private fun UploadQueueRow(
     item: UploadQueueItem,
     onRetry: () -> Unit,
 ) {
+    var detailsOpen by remember { mutableStateOf(false) }
     val (statusLabel, statusBg, statusFg) = when (item.status) {
         UploadStatus.PENDING -> Triple(
             stringResource(R.string.upload_status_pending),
@@ -237,6 +241,24 @@ private fun UploadQueueRow(
         else -> "未知"
     }
 
+    if (detailsOpen) {
+        AlertDialog(
+            onDismissRequest = { detailsOpen = false },
+            title = { Text("录音详情") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.fileName)
+                    Text("$callTypeCn · ${item.phone.ifBlank { "号码未知" }} · ${item.durationSec} 秒")
+                    Text("${formatFileSize(item.fileSizeBytes)} · $statusLabel")
+                    if (item.status == UploadStatus.FAILED && item.errorMessage.isNotBlank()) {
+                        Text(item.errorMessage, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { detailsOpen = false }) { Text("关闭") } },
+        )
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -245,7 +267,7 @@ private fun UploadQueueRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).clickable { detailsOpen = true },
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(

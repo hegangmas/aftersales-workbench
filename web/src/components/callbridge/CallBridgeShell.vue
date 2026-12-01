@@ -42,7 +42,13 @@
             {{ callTypeLabel(item.call_type) }} · {{ item.duration_sec || 0 }} 秒
           </li>
         </ul>
-        <p class="cb-meta">请在工作手机上接听或挂断。</p>
+        <div v-if="online && snapshot.remoteCallControl && ['ringing', 'offhook'].includes(call?.phase)" class="cb-actions">
+          <button v-if="call.phase === 'ringing'" type="button" class="btn primary btn-sm"
+            :disabled="busy || Boolean(controlTask)" @click="send('answer')">接听</button>
+          <button v-if="call.phase === 'offhook'" type="button" class="btn btn--soft btn-sm"
+            :disabled="busy || Boolean(controlTask)" @click="send('hangup')">挂断</button>
+        </div>
+        <p v-else-if="call" class="cb-meta">如需网页控制，请更新 App 并在手机设置中授予电话权限，或直接在手机上操作。</p>
         <p v-if="hint" class="cb-hint">{{ hint }}</p>
       </div>
     </form>
@@ -114,6 +120,8 @@ const teamOpen = ref(false)
 const snapshotError = ref('')
 const dialPhone = ref('')
 const hint = ref('')
+const controlTask = ref('')
+let controlTimer
 const busy = ref(false)
 const shownRing = ref('')
 const callDialog = ref(null)
@@ -137,7 +145,7 @@ const pendingCount = computed(() => drafts.value.filter(item => item.status === 
 const call = computed(() => snapshot.value.live || null)
 const callPhone = computed(() => (call.value && call.value.phone) || '')
 const callHeading = computed(() => {
-  if (!call.value) return '来电'
+  if (!call.value) return '通话已结束'
   if (call.value.phase === 'offhook') return '通话中'
   if (call.value.phase === 'idle') return '已挂断'
   return '来电'
@@ -149,6 +157,13 @@ const customerLine = computed(() => {
 })
 const chargerSn = computed(() => (call.value && call.value.customer && call.value.customer.device_sn) || '')
 const recent = computed(() => (call.value && call.value.recent_records) || [])
+watch([controlTask, () => snapshot.value.controlResult], ([taskId, result]) => {
+  if (!taskId || result?.taskId !== taskId) return
+  controlTask.value = ''
+  window.clearTimeout(controlTimer)
+  hint.value = result.accepted ? '手机已接受请求，通话状态以实际回传为准' : '手机未执行，请直接在手机上操作'
+})
+
 watch(snapshot, value => {
   if (!shouldOpenRinging(shownRing.value, value)) return
   shownRing.value = ringingKey(value)
@@ -189,7 +204,18 @@ function openTeam() {
 }
 
 function send(action, phone) {
-  return run(() => callBridgeCommand({ action, phone: phone || '', deviceId: snapshot.value.deviceId || '' }))
+  return run(async () => {
+    const result = await callBridgeCommand({
+      action, phone: phone || '', deviceId: snapshot.value.deviceId || '', startedAt: call.value?.startedAt,
+    })
+    if (action === 'dial') return
+    controlTask.value = result.taskId
+    hint.value = '已发给手机，等待回执…'
+    controlTimer = window.setTimeout(() => {
+      controlTask.value = ''
+      hint.value = '暂未收到手机回执，请在手机上确认通话状态'
+    }, 8000)
+  })
 }
 function makeDraft(id) {
   return run(async () => {
@@ -236,6 +262,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.clearTimeout(controlTimer)
   if (stopEvents) stopEvents()
   if (timer) window.clearInterval(timer)
 })

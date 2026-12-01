@@ -1,6 +1,15 @@
 package com.example.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhoneInTalk
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.content.Intent
 import android.os.Build
 import android.content.ActivityNotFoundException
@@ -17,6 +26,9 @@ import com.example.data.ConnectionStatus
 import com.example.data.DialTaskStore
 import com.example.service.CallBridgeService
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +38,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -40,7 +52,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -93,26 +104,49 @@ private val DutyPalette = lightColorScheme(
 )
 
 @Composable
-fun CallBridgeScreen(viewModel: CallBridgeViewModel = viewModel()) {
+fun CallBridgeScreen(callbackEntry: Long = 0L, viewModel: CallBridgeViewModel = viewModel()) {
     MaterialTheme(colorScheme = DutyPalette) {
-        CallBridgeDutyScreen(viewModel)
+        CallBridgeDutyScreen(viewModel, callbackEntry)
     }
 }
+
+private enum class PhonePage { DUTY, CALLS, SETTINGS, DIAGNOSTICS, LOGS }
 
 @Composable
 private fun CallBridgeDutyScreen(
     viewModel: CallBridgeViewModel,
+    callbackEntry: Long,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(PhonePage.DUTY) }
+    var settingsParent by rememberSaveable { mutableStateOf(PhonePage.DUTY) }
+    var handledEntry by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val stateHolder = rememberSaveableStateHolder()
     val dialTask by DialTaskStore.pending.collectAsStateWithLifecycle()
     var dialMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmEndDuty by rememberSaveable { mutableStateOf(false) }
+    var confirmScan by rememberSaveable { mutableStateOf(false) }
     var recentDial by rememberSaveable { mutableStateOf<String?>(null) }
     var secondsLeft by remember { mutableIntStateOf(0) }
-    val latestRecording = remember(uiState.uploadQueue) {
-        uiState.uploadQueue.maxByOrNull { it.callTimestamp }
+    LaunchedEffect(callbackEntry) {
+        if (callbackEntry <= handledEntry) return@LaunchedEffect
+        handledEntry = callbackEntry
+        page = PhonePage.DUTY
+        if (dialTask == null) {
+            dialMessage = "回拨任务已过期，请从工作台重新发起"
+        }
     }
+
+    fun back() {
+        page = when (page) {
+            PhonePage.SETTINGS -> settingsParent
+            PhonePage.DIAGNOSTICS -> PhonePage.SETTINGS
+            PhonePage.LOGS -> PhonePage.DIAGNOSTICS
+            else -> PhonePage.DUTY
+        }
+    }
+    BackHandler(enabled = page != PhonePage.DUTY, onBack = ::back)
     LaunchedEffect(dialTask) {
         val task = dialTask ?: return@LaunchedEffect
         dialMessage = null
@@ -163,10 +197,100 @@ private fun CallBridgeDutyScreen(
         }
     }
 
+    if (confirmEndDuty) {
+        AlertDialog(
+            onDismissRequest = { confirmEndDuty = false },
+            title = { Text("结束值班？") },
+            text = { Text("结束后，这台手机将暂停接收工作台的回拨任务。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEndDuty = false
+                    if (uiState.runtime.isServiceRunning) viewModel.toggleService()
+                }) { Text("结束值班") }
+            },
+            dismissButton = { TextButton(onClick = { confirmEndDuty = false }) { Text("继续值班") } },
+        )
+    }
+
+    if (confirmScan) {
+        AlertDialog(
+            onDismissRequest = { confirmScan = false },
+            title = { Text("扫描并上传录音") },
+            text = { Text("App 将扫描设置中的录音目录。请先确认目录里只有要上传的工作录音。") },
+            confirmButton = { TextButton(onClick = {
+                confirmScan = false
+                viewModel.scanAndUploadPending()
+            }) { Text("开始扫描") } },
+            dismissButton = { TextButton(onClick = { confirmScan = false }) { Text("取消") } },
+        )
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp).heightIn(min = 54.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (page != PhonePage.DUTY && page != PhonePage.CALLS) {
+                        TextButton(onClick = ::back) { Text("返回") }
+                    }
+                    Text(
+                        when (page) {
+                            PhonePage.DUTY -> "值班"
+                            PhonePage.CALLS -> "通话"
+                            PhonePage.SETTINGS -> "设置"
+                            PhonePage.DIAGNOSTICS -> "连接诊断"
+                            PhonePage.LOGS -> "运行日志"
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    if (page == PhonePage.DUTY || page == PhonePage.CALLS) {
+                        TextButton(onClick = {
+                            settingsParent = page
+                            page = PhonePage.SETTINGS
+                        }) { Text("设置") }
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (page == PhonePage.DUTY || page == PhonePage.CALLS) {
+                Column {
+                    if (page == PhonePage.DUTY && uiState.runtime.isServiceRunning) {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                TextButton(
+                                    onClick = { confirmEndDuty = true },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("service_toggle_button"),
+                                ) { Text("结束值班", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                        }
+                    }
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        NavigationBarItem(
+                            selected = page == PhonePage.DUTY,
+                            onClick = { page = PhonePage.DUTY },
+                            icon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
+                            label = { Text(if (dialTask == null) "值班" else "值班 · 待回拨") },
+                        )
+                        NavigationBarItem(
+                            selected = page == PhonePage.CALLS,
+                            onClick = { page = PhonePage.CALLS },
+                            icon = { Icon(Icons.Outlined.PhoneInTalk, contentDescription = null) },
+                            label = { Text("通话") },
+                        )
+                    }
+                }
+            }
+        },
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -175,280 +299,261 @@ private fun CallBridgeDutyScreen(
                 .imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 720.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                val runtime = uiState.runtime
-                val connected = runtime.connectionStatus == ConnectionStatus.CONNECTED
-                val dutyStatus = when {
-                    !runtime.isServiceRunning -> "未值班"
-                    connected -> "值班中 · 已连接"
-                    runtime.connectionStatus == ConnectionStatus.RECONNECTING -> "正在重连"
-                    else -> "工作台已断开"
-                }
-                val colors = MaterialTheme.colorScheme
-                DutyCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            color = colors.primary,
-                            contentColor = colors.onPrimary,
-                            shape = RoundedCornerShape(11.dp),
-                        ) {
-                            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                                Text("C", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            stateHolder.SaveableStateProvider(page.name) {
+                val scroll = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 720.dp)
+                        .then(if (page == PhonePage.LOGS) Modifier else Modifier.verticalScroll(scroll))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    val runtime = uiState.runtime
+                    val connected = runtime.connectionStatus == ConnectionStatus.CONNECTED
+                    val colors = MaterialTheme.colorScheme
+                    when (page) {
+                        PhonePage.DUTY -> {
+                            DutyCard(prominent = connected) {
+                                val (statusTitle, statusMessage, statusColor) = when {
+                                    !runtime.isServiceRunning -> Triple("未值班", "开始值班后可接收工作台的回拨任务", colors.onSurface)
+                                    connected -> Triple("值班中 · 已连接", "可以接收工作台的回拨任务", colors.primary)
+                                    runtime.connectionStatus == ConnectionStatus.RECONNECTING ->
+                                        Triple("正在重连", "正在尝试恢复工作台连接", DutyWarningText)
+                                    else -> Triple("工作台已断开", "暂时无法接收新的回拨任务", colors.error)
+                                }
+                                Text(
+                                    statusTitle,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                )
+                                Text(statusMessage, color = colors.onSurfaceVariant)
+                                if (runtime.isServiceRunning) {
+                                    runtime.networkType?.let {
+                                        Text("手机网络 · $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    val heartbeat = runtime.lastHeartbeatTimeMs
+                                    if (connected && heartbeat != null) {
+                                        val time = remember(heartbeat) { SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(heartbeat)) }
+                                        Text("最近发送心跳 · $time", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("CallBridge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("售后电话助手", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        }
-                        OutlinedButton(
-                            onClick = { showSettings = !showSettings },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.background),
-                        ) { Text(if (showSettings) "收起设置" else "设置") }
-                    }
-                }
-                DutyCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val (badgeBackground, badgeInk) = when {
-                            connected -> DutySuccessBackground to colors.primary
-                            !runtime.isServiceRunning -> Color(0xFFEBF0F2) to colors.onSurfaceVariant
-                            runtime.connectionStatus == ConnectionStatus.RECONNECTING ->
-                                DutyWarningBackground to DutyWarningText
-                            else -> DutyErrorBackground to colors.error
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = badgeBackground,
-                            contentColor = badgeInk,
-                        ) {
-                            Text("●  $dutyStatus", Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        }
-                        runtime.networkType?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
-                    }
-                }
-                if (!runtime.isServiceRunning) {
-                    DutyCard {
-                        Text("开始值班", style = MaterialTheme.typography.titleMedium)
-                        Text("值班期间可接收电脑工作台下发的回拨任务。")
-                        Button(
-                            onClick = viewModel::toggleService,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("service_toggle_button"),
-                        ) { Text("开始值班") }
-                    }
-                } else if (connected && dialTask == null && recentDial == null) {
-                    DutyCard {
-                        Text("等待回拨任务", style = MaterialTheme.typography.titleMedium)
-                        Text("在电脑工作台打开工单并发起回拨。")
-                    }
-                }
+                            if (!runtime.isServiceRunning) {
+                                DutyCard {
+                                    Text("开始值班", style = MaterialTheme.typography.titleMedium)
+                                    Text("确认手机已完成工作台配置。")
+                                    Button(
+                                        onClick = viewModel::toggleService,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("service_toggle_button"),
+                                    ) { Text("开始值班") }
+                                }
+                            } else if (connected && dialTask == null) {
+                                DutyCard {
+                                    Text("当前回拨", style = MaterialTheme.typography.titleMedium)
+                                    Text("暂无待确认任务", style = MaterialTheme.typography.titleLarge)
+                                    Text("在电脑工作台打开工单并发起回拨。")
+                                }
+                            }
 
-                dialTask?.let { task ->
-                    DutyCard(prominent = true) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("待回拨", style = MaterialTheme.typography.titleMedium)
-                            Text("剩余 ${secondsLeft.coerceAtLeast(1)} 秒", color = colors.onSecondaryContainer)
-                        }
-                        val displayPhone = if (task.phone.length == 11 && task.phone.all(Char::isDigit)) {
-                            task.phone.take(3) + " " + task.phone.substring(3, 7) + " " + task.phone.takeLast(4)
-                        } else task.phone
-                        Text(displayPhone, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.secondary, contentColor = colors.onSecondary),
-                                onClick = {
-                                    if (DialTaskStore.remainingMs(task) == 0L) {
-                                        DialTaskStore.resolve(task)
-                                        dialMessage = "回拨任务已过期，请从工作台重新发起"
-                                    } else if (ContextCompat.checkSelfPermission(
-                                            context, Manifest.permission.CALL_PHONE,
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        dialMessage = "请先在权限检查中允许拨打电话"
-                                    } else if (uiState.runtime.activeCallState != "IDLE") {
-                                        dialMessage = "手机正在处理其他来电或通话"
-                                    } else if (DialTaskStore.resolve(task)) {
-                                        val launched = try {
-                                            context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", task.phone, null)))
-                                            true
-                                        } catch (_: ActivityNotFoundException) {
-                                            false
-                                        } catch (_: SecurityException) {
-                                            false
+                            dialTask?.let { task ->
+                                DutyCard(prominent = true) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("待回拨", style = MaterialTheme.typography.titleMedium)
+                                        Text("剩余 ${secondsLeft.coerceAtLeast(1)} 秒", color = colors.onSecondaryContainer)
+                                    }
+                                    val displayPhone = if (task.phone.length == 11 && task.phone.all(Char::isDigit)) {
+                                        task.phone.take(3) + " " + task.phone.substring(3, 7) + " " + task.phone.takeLast(4)
+                                    } else task.phone
+                                    Text(displayPhone, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.secondary, contentColor = colors.onSecondary),
+                                            onClick = {
+                                                if (DialTaskStore.remainingMs(task) == 0L) {
+                                                    DialTaskStore.resolve(task)
+                                                    dialMessage = "回拨任务已过期，请从工作台重新发起"
+                                                } else if (ContextCompat.checkSelfPermission(
+                                                        context, Manifest.permission.CALL_PHONE,
+                                                    ) != PackageManager.PERMISSION_GRANTED
+                                                ) {
+                                                    dialMessage = "请先在权限检查中允许拨打电话"
+                                                } else if (uiState.runtime.activeCallState != "IDLE") {
+                                                    dialMessage = "手机正在处理其他来电或通话"
+                                                } else if (DialTaskStore.resolve(task)) {
+                                                    val launched = try {
+                                                        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", task.phone, null)))
+                                                        true
+                                                    } catch (_: ActivityNotFoundException) {
+                                                        false
+                                                    } catch (_: SecurityException) {
+                                                        false
+                                                    }
+                                                    dialMessage = if (launched) null else "无法打开系统电话，请检查权限或 SIM 卡"
+                                                    if (launched) recentDial = task.phone
+                                                    CallBridgeService.reportDialResult(context, task.id, task.phone, launched)
+                                                }
+                                            },
+                                        ) { Text("确认拨号") }
+                                        OutlinedButton(onClick = {
+                                            if (DialTaskStore.resolve(task)) dialMessage = "已忽略回拨任务"
+                                        }) { Text("忽略") }
+                                    }
+                                }
+                            }
+                            dialMessage?.let { message -> DutyCard { Text(message) } }
+
+                            if (!uiState.permissions.notificationsGranted) {
+                                DutyCard {
+                                    Text("锁屏提醒未开启", style = MaterialTheme.typography.titleMedium)
+                                    Text("开启通知后，锁屏时可以看到回拨提醒。")
+                                    OutlinedButton(onClick = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && notifRequestAttempts++ == 0) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            launchSafely(PermissionChecker.createNotificationSettingsIntent(context), "通知设置")
                                         }
-                                        dialMessage = if (launched) null else "无法打开系统电话，请检查权限或 SIM 卡"
-                                        if (launched) recentDial = task.phone
-                                        CallBridgeService.reportDialResult(context, task.id, task.phone, launched)
+                                    }) { Text("开启通知") }
+                                }
+                            }
+                            if (runtime.isServiceRunning && !connected) {
+                                DutyCard {
+                                    Text("暂时无法接收新回拨", style = MaterialTheme.typography.titleMedium)
+                                    Text("请检查手机网络和工作台连接。")
+                                    OutlinedButton(onClick = viewModel::reconnectService) { Text("重新连接") }
+                                }
+                            }
+                            val pendingCount = uiState.uploadQueue.count { it.status == UploadStatus.PENDING || it.status == UploadStatus.UPLOADING }
+                            val failedCount = uiState.uploadQueue.count { it.status == UploadStatus.FAILED }
+                            DutyCard {
+                                Text("录音回传", style = MaterialTheme.typography.titleMedium)
+                                when {
+                                    failedCount > 0 -> Text(
+                                        "$failedCount 条上传失败" + if (pendingCount > 0) " · $pendingCount 条待处理" else "",
+                                        color = colors.error,
+                                    )
+                                    pendingCount > 0 -> Text("$pendingCount 条待处理")
+                                    else -> Text("暂无待上传或失败的录音", color = colors.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { page = PhonePage.CALLS }) { Text("查看通话和录音") }
+                            }
+
+                        }
+                        PhonePage.CALLS -> {
+                            recentDial?.let {
+                                DutyCard {
+                                    Text("最近发起回拨", style = MaterialTheme.typography.titleMedium)
+                                    Text(it)
+                                    Text("通话结果 · 待确认", color = colors.onSurfaceVariant)
+                                }
+                            }
+                            UploadQueueCard(
+                                items = uiState.uploadQueue,
+                                onRetryItem = viewModel::retryUploadItem,
+                                onRetryAll = viewModel::retryAllPendingUploads,
+                                onClearCompleted = viewModel::clearCompletedUploads,
+                                alwaysExpanded = true,
+                            )
+                            OutlinedButton(
+                                onClick = { confirmScan = true },
+                                enabled = !uiState.isScanning,
+                                modifier = Modifier.fillMaxWidth().testTag("scan_upload_button"),
+                            ) { Text(if (uiState.isScanning) "正在扫描…" else "扫描并上传待传") }
+                        }
+                        PhonePage.SETTINGS -> {
+                            ConfigurationCard(
+                                config = uiState.config,
+                                isServiceRunning = uiState.runtime.isServiceRunning,
+                                isTestingConnection = uiState.isTestingConnection,
+                                healthCheckResult = uiState.healthCheckResult,
+                                onDeviceIdChange = viewModel::updateDeviceId,
+                                onServerHostChange = viewModel::updateServerHost,
+                                onRecordingDirChange = viewModel::updateRecordingDir,
+                                onTestConnection = viewModel::testConnection,
+                                onReconnect = viewModel::reconnectService,
+                                onResetDefaults = viewModel::resetConfigDefaults,
+                            )
+
+                            // 4. 权限与小米 HyperOS 保活检查清单
+                            PermissionChecklistCard(
+                                permissions = uiState.permissions,
+                                onRequestPhonePermissions = {
+                                    phoneRequestAttempts++
+                                    if (phoneRequestAttempts <= 1) {
+                                        phonePermissionsLauncher.launch(PermissionChecker.PHONE_AND_CALL_LOG_PERMISSIONS)
+                                    } else {
+                                        launchSafely(
+                                            PermissionChecker.createAppDetailsSettingsIntent(context),
+                                            "应用详情设置",
+                                        )
                                     }
                                 },
-                            ) { Text("确认拨号") }
-                            OutlinedButton(onClick = {
-                                if (DialTaskStore.resolve(task)) dialMessage = "已忽略回拨任务"
-                            }) { Text("忽略") }
-                        }
-                    }
-                }
-                dialMessage?.let { message -> DutyCard { Text(message) } }
-
-                if (!uiState.permissions.notificationsGranted) {
-                    DutyCard {
-                        Text("锁屏提醒未开启", style = MaterialTheme.typography.titleMedium)
-                        Text("开启通知后，锁屏时可以看到回拨提醒。")
-                        OutlinedButton(onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && notifRequestAttempts++ == 0) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                launchSafely(PermissionChecker.createNotificationSettingsIntent(context), "通知设置")
-                            }
-                        }) { Text("开启通知") }
-                    }
-                }
-                if (runtime.isServiceRunning && !connected) {
-                    DutyCard {
-                        Text("暂时无法接收新回拨", style = MaterialTheme.typography.titleMedium)
-                        Text("请检查手机网络和工作台连接。")
-                        OutlinedButton(onClick = viewModel::reconnectService) { Text("重新连接") }
-                    }
-                }
-                if (recentDial != null || latestRecording != null) {
-                    DutyCard {
-                        Text("最近电话与录音", style = MaterialTheme.typography.titleMedium)
-                        recentDial?.let {
-                            Text("已交给系统电话 · $it")
-                            Text("通话结果 · 待确认", color = colors.onSurfaceVariant)
-                        }
-                        latestRecording?.let { record ->
-                            val uploadText = when (record.status) {
-                                UploadStatus.PENDING -> "待上传"
-                                UploadStatus.UPLOADING -> "正在上传"
-                                UploadStatus.SUCCESS -> "已上传"
-                                UploadStatus.FAILED -> "上传失败"
-                            }
-                            Text("最近录音 · ${record.phone.ifBlank { record.fileName }}")
-                            Text("上传状态 · $uploadText", color = if (record.status == UploadStatus.FAILED) colors.error else colors.onSurfaceVariant)
-                            if (record.status == UploadStatus.FAILED) {
-                                OutlinedButton(onClick = { viewModel.retryUploadItem(record) }) { Text("重试上传") }
-                            }
-                        }
-                    }
-                }
-
-                // 3. 可折叠「待上传 / 失败队列」
-                UploadQueueCard(
-                    items = uiState.uploadQueue,
-                    onRetryItem = viewModel::retryUploadItem,
-                    onRetryAll = viewModel::retryAllPendingUploads,
-                    onClearCompleted = viewModel::clearCompletedUploads,
-                )
-
-                if (runtime.isServiceRunning) {
-                    TextButton(
-                        onClick = viewModel::toggleService,
-                        modifier = Modifier.align(Alignment.End).testTag("service_toggle_button"),
-                    ) { Text("结束值班", color = colors.onSurfaceVariant) }
-                }
-
-                if (showSettings) {
-                    ServiceStatusCard(
-                        runtime = runtime,
-                        deviceId = uiState.config.deviceId,
-                    )
-                    ConfigurationCard(
-                        config = uiState.config,
-                        isServiceRunning = uiState.runtime.isServiceRunning,
-                        isTestingConnection = uiState.isTestingConnection,
-                        healthCheckResult = uiState.healthCheckResult,
-                        onDeviceIdChange = viewModel::updateDeviceId,
-                        onServerHostChange = viewModel::updateServerHost,
-                        onRecordingDirChange = viewModel::updateRecordingDir,
-                        onScanDelayChange = viewModel::updatePostCallScanDelaySec,
-                        onHeartbeatIntervalChange = viewModel::updateHeartbeatIntervalSec,
-                        onAutoStartBootChange = viewModel::updateAutoStartOnBoot,
-                        onTestConnection = viewModel::testConnection,
-                        onReconnect = viewModel::reconnectService,
-                        onResetDefaults = viewModel::resetConfigDefaults,
-                    )
-
-                    // 4. 权限与小米 HyperOS 保活检查清单
-                    PermissionChecklistCard(
-                        permissions = uiState.permissions,
-                        onRequestPhonePermissions = {
-                            phoneRequestAttempts++
-                            if (phoneRequestAttempts <= 1) {
-                                phonePermissionsLauncher.launch(PermissionChecker.PHONE_AND_CALL_LOG_PERMISSIONS)
-                            } else {
-                                launchSafely(
-                                    PermissionChecker.createAppDetailsSettingsIntent(context),
-                                    "应用详情设置",
-                                )
-                            }
-                        },
-                        onRequestNotificationPermission = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notifRequestAttempts++
-                                if (notifRequestAttempts <= 1) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifRequestAttempts++
+                                        if (notifRequestAttempts <= 1) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            launchSafely(
+                                                PermissionChecker.createNotificationSettingsIntent(context),
+                                                "通知设置",
+                                            )
+                                        }
+                                    } else {
+                                        launchSafely(
+                                            PermissionChecker.createNotificationSettingsIntent(context),
+                                            "通知设置",
+                                        )
+                                    }
+                                },
+                                onRequestAllFilesAccess = {
                                     launchSafely(
-                                        PermissionChecker.createNotificationSettingsIntent(context),
-                                        "通知设置",
+                                        PermissionChecker.createAllFilesAccessIntent(context),
+                                        "所有文件访问权限设置",
                                     )
-                                }
-                            } else {
-                                launchSafely(
-                                    PermissionChecker.createNotificationSettingsIntent(context),
-                                    "通知设置",
-                                )
-                            }
-                        },
-                        onRequestAllFilesAccess = {
-                            launchSafely(
-                                PermissionChecker.createAllFilesAccessIntent(context),
-                                "所有文件访问权限设置",
+                                },
+                                onRequestBatteryOptimization = {
+                                    launchSafely(
+                                        PermissionChecker.createIgnoreBatteryOptimizationsIntent(context),
+                                        "电池优化设置",
+                                    )
+                                },
+                                onOpenAppInfoSettings = {
+                                    launchSafely(
+                                        PermissionChecker.createAppDetailsSettingsIntent(context),
+                                        "应用信息页面",
+                                    )
+                                },
                             )
-                        },
-                        onRequestBatteryOptimization = {
-                            launchSafely(
-                                PermissionChecker.createIgnoreBatteryOptimizationsIntent(context),
-                                "电池优化设置",
-                            )
-                        },
-                        onOpenAppInfoSettings = {
-                            launchSafely(
-                                PermissionChecker.createAppDetailsSettingsIntent(context),
-                                "应用信息页面",
-                            )
-                        },
-                    )
 
-                    // 5. 实时排错日志与手动扫描控制
-                    LiveLogConsoleCard(
-                        logs = uiState.logs,
-                        isScanning = uiState.isScanning,
-                        onScanAndUpload = viewModel::scanAndUploadPending,
-                        onClearLogs = viewModel::clearLogs,
-                    )
+                            OutlinedButton(
+                                onClick = { page = PhonePage.DIAGNOSTICS },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("连接诊断与高级设置") }
+                        }
+                        PhonePage.DIAGNOSTICS -> {
+                            ServiceStatusCard(runtime = runtime, deviceId = uiState.config.deviceId)
+                            AdvancedPhoneSettings(
+                                config = uiState.config,
+                                onScanDelayChange = viewModel::updatePostCallScanDelaySec,
+                                onHeartbeatIntervalChange = viewModel::updateHeartbeatIntervalSec,
+                                onAutoStartBootChange = viewModel::updateAutoStartOnBoot,
+                            )
+                            OutlinedButton(
+                                onClick = { page = PhonePage.LOGS },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("查看运行日志") }
+                        }
+                        PhonePage.LOGS -> {
+                            LiveLogConsoleCard(
+                                logs = uiState.logs,
+                                onClearLogs = viewModel::clearLogs,
+                            )
+                        }
+                    }
                 }
             }
         }

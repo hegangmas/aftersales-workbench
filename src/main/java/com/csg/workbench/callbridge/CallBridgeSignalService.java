@@ -17,6 +17,8 @@ public class CallBridgeSignalService {
     private final CallBridgeRecordingService recordings;
     private final CallBridgeEventHub events;
     private final PhoneSocketRegistry sockets;
+    private final java.util.Set<String> controllable = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Map<String, Map<String, Object>> controlResults = new java.util.concurrent.ConcurrentHashMap<>();
 
     public CallBridgeSignalService(CallBridgeMapper mapper, CallBridgeRecordingService recordings,
                                    CallBridgeEventHub events, PhoneSocketRegistry sockets) {
@@ -34,6 +36,8 @@ public class CallBridgeSignalService {
 
     @Transactional
     public void onConnected(String deviceId, String ip) {
+        controllable.remove(deviceId);
+        controlResults.remove(deviceId);
         Map<String, Object> current = mapper.findDevice(deviceId);
         Map<String, Object> row = merged(deviceId, current, 1, ip, "在线空闲", LocalDateTime.now(), null, null, null, true);
         saveDevice(current == null, row);
@@ -46,6 +50,8 @@ public class CallBridgeSignalService {
         if (sockets.online(deviceId)) {
             return;
         }
+        controllable.remove(deviceId);
+        controlResults.remove(deviceId);
         Map<String, Object> current = mapper.findDevice(deviceId);
         if (current == null) {
             return;
@@ -60,8 +66,21 @@ public class CallBridgeSignalService {
     public void onText(String deviceId, String raw) {
         PhoneEventParser.Parsed parsed = PhoneEventParser.parse(raw);
         Map<String, Object> current = mapper.findDevice(deviceId);
+        if ("call_control_result".equals(parsed.event)) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("taskId", parsed.taskId);
+            result.put("accepted", parsed.controlAccepted);
+            controlResults.put(deviceId, result);
+            publishDevice(deviceId);
+            return;
+        }
         String state = parsed.stateText;
         if ("heartbeat".equals(parsed.event)) {
+            if (parsed.remoteCallControl) {
+                controllable.add(deviceId);
+            } else {
+                controllable.remove(deviceId);
+            }
             Map<String, Object> live = mapper.findLive(deviceId);
             if (live != null) {
                 state = PhoneEventParser.stateFor(CallBridgeViews.text(live.get("phase")));
@@ -92,6 +111,8 @@ public class CallBridgeSignalService {
         }
         out.put("device", deviceView);
         out.put("live", deviceId.isEmpty() ? null : liveSnapshot(deviceId));
+        out.put("remoteCallControl", sockets.online(deviceId) && controllable.contains(deviceId));
+        out.put("controlResult", controlResults.get(deviceId));
         return out;
     }
 

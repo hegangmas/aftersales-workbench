@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -20,6 +21,8 @@ import android.os.IBinder
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import android.telecom.TelecomManager
+import com.example.core.RecordingScanner
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -74,7 +77,11 @@ class CallBridgeService : Service() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+    private data class WorkCall(val phone: String, val direction: String, val startedAt: Long)
+
     private val callStateLock = Any()
+    private var workCall: WorkCall? = null
+    private var lastControlTask: String? = null
     private var lastCallState: Int = TelephonyManager.CALL_STATE_IDLE
     private var hasInitializedCallState = false
 
@@ -113,6 +120,11 @@ class CallBridgeService : Service() {
                 val taskId = intent.getStringExtra("taskId").orEmpty()
                 val phone = intent.getStringExtra("phone").orEmpty()
                 val sent = intent.getBooleanExtra("launched", false)
+                if (sent && phone.isNotBlank()) synchronized(callStateLock) {
+                    if (lastCallState != TelephonyManager.CALL_STATE_RINGING && workCall == null) {
+                        workCall = WorkCall(phone, "outgoing", System.currentTimeMillis())
+                    }
+                }
                 sendJson(JSONObject().apply {
                     put("event", if (sent) "dial_ack" else "dial_failed")
                     put("taskId", taskId)
@@ -210,7 +222,8 @@ class CallBridgeService : Service() {
         }
 
         val pending = DialTaskStore.pending.value
-        val contentText = if (pending != null && DialTaskStore.remainingMs(pending) > 0L) {
+        val hasPending = pending != null && DialTaskStore.remainingMs(pending) > 0L
+        val contentText = if (hasPending) {
             "有待回拨任务，打开 App 确认"
         } else when (status) {
             ConnectionStatus.CONNECTED -> getString(R.string.notif_text_connected, deviceId)
@@ -224,6 +237,7 @@ class CallBridgeService : Service() {
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (hasPending) action = MainActivity.ACTION_OPEN_CALLBACK
         }
         val openPendingIntent = PendingIntent.getActivity(
             this,
@@ -419,6 +433,7 @@ class CallBridgeService : Service() {
 
                 val payload = JSONObject().apply {
                     put("event", "ping")
+                    put("remoteCallControl", canControlCalls())
                     put("deviceId", latestConfig.deviceId.trim())
                     put("timestamp", now)
                     put("batteryLevel", battery.level)
@@ -489,6 +504,11 @@ class CallBridgeService : Service() {
         }
 
         val action = json.optString("action", "")
+        if (action == "answer" || action == "hangup") {
+            val taskId = json.optString("taskId")
+            if (taskId.isNotBlank()) handleCallControl(action, taskId)
+            return
+        }
         if (action == "dial") {
             val phone = json.optString("phone", "").trim()
             val taskId = json.optString("taskId", "").trim()
@@ -500,6 +520,36 @@ class CallBridgeService : Service() {
                 EventLogStore.info("收到回拨任务，等待手机确认")
             }
         }
+    }
+
+    private fun canControlCalls(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun handleCallControl(action: String, taskId: String) {
+        val accepted = synchronized(callStateLock) {
+            if (lastControlTask == taskId) return
+            lastControlTask = taskId
+            val stateAllows = if (action == "answer") {
+                lastCallState == TelephonyManager.CALL_STATE_RINGING
+            } else lastCallState == TelephonyManager.CALL_STATE_OFFHOOK
+            if (!canControlCalls() || !stateAllows || workCall == null) false
+            else runCatching {
+                val telecom = getSystemService(TelecomManager::class.java) ?: return@runCatching false
+                if (action == "answer") {
+                    telecom.acceptRingingCall()
+                    true
+                } else telecom.endCall()
+            }.getOrDefault(false)
+        }
+        sendJson(JSONObject().apply {
+            put("event", "call_control_result")
+            put("taskId", taskId)
+            put("action", action)
+            put("accepted", accepted)
+        })
     }
 
     private fun registerCallMonitoring() {
@@ -611,7 +661,8 @@ class CallBridgeService : Service() {
 
     private fun onRawCallStateChanged(newState: Int, incomingNumberHint: String?) {
         val shouldEmit: Boolean
-
+        val timestamp = System.currentTimeMillis()
+        val completed: WorkCall?
         synchronized(callStateLock) {
             if (!hasInitializedCallState) {
                 hasInitializedCallState = true
@@ -627,6 +678,11 @@ class CallBridgeService : Service() {
                 lastCallState = newState
                 shouldEmit = true
             }
+            if (newState == TelephonyManager.CALL_STATE_RINGING) {
+                workCall = WorkCall(incomingNumberHint ?: latestIncomingNumber, "incoming", timestamp)
+            }
+            completed = if (newState == TelephonyManager.CALL_STATE_IDLE) workCall else null
+            if (completed != null) workCall = null
         }
 
         if (!shouldEmit) return
@@ -636,8 +692,6 @@ class CallBridgeService : Service() {
 
         serviceScope.launch {
             val deviceId = CallBridgePrefs.loadConfig(applicationContext).deviceId.trim()
-            val timestamp = System.currentTimeMillis()
-
             when (newState) {
                 TelephonyManager.CALL_STATE_RINGING -> {
                     var phone = incomingNumberHint?.takeIf { it.isNotBlank() }
@@ -645,6 +699,11 @@ class CallBridgeService : Service() {
                     if (phone.isBlank()) {
                         delay(200L)
                         phone = latestIncomingNumber
+                    }
+                    synchronized(callStateLock) {
+                        if (workCall?.startedAt == timestamp && phone.isNotBlank()) {
+                            workCall = WorkCall(phone, "incoming", timestamp)
+                        }
                     }
                     EventLogStore.call("通话状态 -> 来电振铃（号码=${phone.ifBlank { "未知" }}）")
                     sendJson(
@@ -669,6 +728,9 @@ class CallBridgeService : Service() {
                 }
 
                 TelephonyManager.CALL_STATE_IDLE -> {
+                    val finished = completed?.let {
+                        if (it.direction == "incoming" && it.phone.isBlank()) it.copy(phone = latestIncomingNumber) else it
+                    }
                     latestIncomingNumber = ""
                     EventLogStore.call("通话状态 -> 已挂机（空闲）")
                     sendJson(
@@ -678,7 +740,9 @@ class CallBridgeService : Service() {
                             put("timestamp", timestamp)
                         },
                     )
-
+                    if (finished != null && finished.phone.isNotBlank()) {
+                        RecordingScanner.enqueueWorkCall(applicationContext, finished.phone, finished.direction, finished.startedAt, timestamp)
+                    }
                 }
             }
         }

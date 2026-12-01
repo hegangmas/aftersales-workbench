@@ -7,6 +7,7 @@ object HttpClients {
     val wsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
+            .pingInterval(30, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS) // Keep WebSocket stream open indefinitely
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)

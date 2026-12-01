@@ -76,13 +76,13 @@ public interface CallBridgeMapper {
     Map<String, Object> findRecordByNatural(@Param("deviceId") String deviceId, @Param("phone") String phone,
                                             @Param("callType") String callType, @Param("fileName") String fileName);
 
-    @Insert("INSERT INTO work_phone_call_record (device_id, phone, call_type, duration_sec, file_name, file_path, file_size) "
-        + "VALUES (#{deviceId}, #{phone}, #{callType}, #{durationSec}, #{fileName}, #{filePath}, #{fileSize})")
+    @Insert("INSERT INTO work_phone_call_record (device_id, phone, call_type, duration_sec, file_name, file_path, file_size, call_started_at) "
+        + "VALUES (#{deviceId}, #{phone}, #{callType}, #{durationSec}, #{fileName}, #{filePath}, #{fileSize}, #{callStartedAt,jdbcType=TIMESTAMP})")
     @Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
     int insertRecord(Map<String, Object> row);
 
     @Update("UPDATE work_phone_call_record SET duration_sec = #{durationSec}, file_path = #{filePath}, "
-        + "file_size = #{fileSize}, updated_at = CURRENT_TIMESTAMP(6) WHERE id = #{id}")
+        + "file_size = #{fileSize}, call_started_at = COALESCE(call_started_at, #{callStartedAt,jdbcType=TIMESTAMP}), updated_at = CURRENT_TIMESTAMP(6) WHERE id = #{id}")
     int updateRecordFile(Map<String, Object> row);
 
     @Select("SELECT id, device_id AS deviceId, phone, call_type AS callType, duration_sec AS durationSec, "
@@ -101,7 +101,7 @@ public interface CallBridgeMapper {
     List<Map<String, Object>> recentByDevice(@Param("deviceId") String deviceId);
 
     @Select("SELECT r.id, r.device_id AS deviceId, r.phone, r.call_type AS callType, r.duration_sec AS durationSec, "
-        + "r.file_name AS fileName, r.file_path AS filePath, r.created_at AS createdAt, "
+        + "r.file_name AS fileName, r.file_path AS filePath, r.created_at AS createdAt, r.call_started_at AS callStartedAt, "
         + "d.problem_id AS problemId, p.ticket_no AS ticketNo "
         + "FROM work_phone_call_record r "
         + "LEFT JOIN work_phone_draft d ON d.call_record_id = r.id "
@@ -110,7 +110,7 @@ public interface CallBridgeMapper {
     List<Map<String, Object>> recentCallLog();
 
     @Select("SELECT r.id, r.device_id AS deviceId, r.phone, r.call_type AS callType, r.duration_sec AS durationSec, "
-        + "r.file_name AS fileName, r.file_path AS filePath, r.created_at AS createdAt, "
+        + "r.file_name AS fileName, r.file_path AS filePath, r.created_at AS createdAt, r.call_started_at AS callStartedAt, "
         + "d.problem_id AS problemId, p.ticket_no AS ticketNo "
         + "FROM work_phone_call_record r "
         + "LEFT JOIN work_phone_draft d ON d.call_record_id = r.id "
@@ -143,6 +143,16 @@ public interface CallBridgeMapper {
         + "WHERE device_id = #{deviceId} AND phone = #{phone} AND call_record_id IS NULL AND status = 'pending' "
         + "AND source_event_id LIKE 'callbridge:session:%' ORDER BY id DESC LIMIT 1")
     Map<String, Object> findOpenSessionDraft(@Param("deviceId") String deviceId, @Param("phone") String phone);
+
+    @Select("SELECT id, source_event_id AS sourceEventId, device_id AS deviceId, account_username AS accountUsername, "
+        + "phone, call_type AS callType, status, problem_id AS problemId, call_record_id AS callRecordId, "
+        + "activity_written AS activityWritten FROM work_phone_draft "
+        + "WHERE device_id = #{deviceId} AND phone = #{phone} AND call_record_id IS NULL AND status = 'pending' "
+        + "AND source_event_id LIKE 'callbridge:session:%' "
+        + "AND CAST(SUBSTRING_INDEX(source_event_id, ':', -1) AS UNSIGNED) BETWEEN #{earliest} AND #{latest} "
+        + "LIMIT 2")
+    List<Map<String, Object>> matchOpenSessionDraft(@Param("deviceId") String deviceId, @Param("phone") String phone,
+        @Param("earliest") long earliest, @Param("latest") long latest);
 
     @Select("SELECT id FROM work_phone_draft WHERE device_id = #{deviceId} AND phone = #{phone} "
         + "AND created_at >= #{startedAt} ORDER BY id DESC LIMIT 1")

@@ -18,6 +18,9 @@ public final class PhoneEventParser {
         public Integer batteryLevel;
         public Boolean charging;
         public Integer pendingUploads;
+        public boolean remoteCallControl;
+        public String taskId;
+        public boolean controlAccepted;
         public String stateText = "在线空闲";
     }
 
@@ -37,6 +40,9 @@ public final class PhoneEventParser {
                 if (node.has("isCharging") && !node.get("isCharging").isNull()) {
                     parsed.charging = Boolean.valueOf(node.get("isCharging").asBoolean());
                 }
+                parsed.remoteCallControl = node.path("remoteCallControl").asBoolean(false);
+                parsed.taskId = firstText(node, "taskId");
+                parsed.controlAccepted = node.path("accepted").asBoolean(false);
                 parsed.pendingUploads = intOrNull(node.get("pendingUploads"));
                 if ("incoming_call".equals(parsed.event)) {
                     parsed.event = "ringing";

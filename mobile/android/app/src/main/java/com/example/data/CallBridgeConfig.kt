@@ -1,7 +1,7 @@
 package com.example.data
 
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 data class CallBridgeConfig(
     val deviceId: String = DEFAULT_DEVICE_ID,
@@ -11,39 +11,36 @@ data class CallBridgeConfig(
     val heartbeatIntervalSec: Int = DEFAULT_HEARTBEAT_INTERVAL_SEC,
     val autoStartOnBoot: Boolean = DEFAULT_AUTO_START_ON_BOOT,
 ) {
-    /**
-     * Normalizes user-entered server address (e.g. "192.168.1.100:8000" or pasted "http://192.168.1.100:8000/")
-     * into a clean host[:port] authority string.
-     */
-    fun normalizedHost(): String {
-        return serverHost.trim()
-            .removePrefix("ws://")
-            .removePrefix("wss://")
-            .removePrefix("http://")
-            .removePrefix("https://")
-            .substringBefore("/")
-            .trimEnd('/')
+    private fun endpoint(path: String): HttpUrl.Builder? {
+        val address = serverHost.trim()
+        if (address.isEmpty()) return null
+        val httpAddress = when {
+            address.startsWith("wss://", ignoreCase = true) -> "https://" + address.substring(6)
+            address.startsWith("ws://", ignoreCase = true) -> "http://" + address.substring(5)
+            "://" in address -> address
+            else -> "http://$address"
+        }
+        val base = httpAddress.toHttpUrlOrNull() ?: return null
+        if (base.query != null || base.fragment != null || base.username.isNotEmpty() || base.password.isNotEmpty()) {
+            return null
+        }
+        return base.newBuilder().encodedPath(base.encodedPath.trimEnd('/') + "/" + path)
     }
 
     fun buildWebSocketUrl(): String {
-        val host = normalizedHost()
-        if (host.isBlank()) return ""
-        val safeDeviceId = deviceId.trim().ifBlank { DEFAULT_DEVICE_ID }
-        val encodedId = URLEncoder.encode(safeDeviceId, StandardCharsets.UTF_8.name())
-        return "ws://$host/ws?deviceId=$encodedId"
+        val connection = endpoint("ws")
+            ?.addQueryParameter("deviceId", deviceId.trim().ifBlank { DEFAULT_DEVICE_ID })
+            ?.build() ?: return ""
+        return if (connection.isHttps) {
+            connection.toString().replaceFirst("https://", "wss://")
+        } else {
+            connection.toString().replaceFirst("http://", "ws://")
+        }
     }
 
-    fun buildUploadUrl(): String {
-        val host = normalizedHost()
-        if (host.isBlank()) return ""
-        return "http://$host/api/upload"
-    }
+    fun buildUploadUrl(): String = endpoint("api/upload")?.build()?.toString().orEmpty()
 
-    fun buildHealthUrl(): String {
-        val host = normalizedHost()
-        if (host.isBlank()) return ""
-        return "http://$host/health"
-    }
+    fun buildHealthUrl(): String = endpoint("health")?.build()?.toString().orEmpty()
 
     companion object {
         const val DEFAULT_DEVICE_ID = "agent_01"

@@ -87,7 +87,8 @@ final class CallBridgePhoneServlet extends HttpServlet {
                 fileName = file.getSubmittedFileName() == null ? "" : file.getSubmittedFileName();
             }
             CallBridgeRecordingService.IngestResult saved = recordings.ingest(form(request, "deviceId"), form(request, "phone"),
-                form(request, "callType"), CallBridgePhones.duration(form(request, "durationSec")), fileName, bytes);
+                form(request, "callType"), CallBridgePhones.duration(form(request, "durationSec")), fileName, bytes,
+                CallBridgeViews.longValue(form(request, "callTimestamp")));
             Map<String, Object> body = new LinkedHashMap<String, Object>();
             body.put("ok", Boolean.TRUE);
             body.put("saved", saved.savedName);

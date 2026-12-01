@@ -34,6 +34,13 @@ android {
   }
 
   buildTypes {
+    create("pilot") {
+      initWith(getByName("debug"))
+      isDebuggable = false
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
     release {
       isCrunchPngs = false
       isMinifyEnabled = false

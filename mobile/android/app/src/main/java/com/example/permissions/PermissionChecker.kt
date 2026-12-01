@@ -31,11 +31,11 @@ data class PermissionChecklistState(
 }
 
 object PermissionChecker {
-    val PHONE_AND_CALL_LOG_PERMISSIONS = arrayOf(
+    val PHONE_AND_CALL_LOG_PERMISSIONS = (listOf(
         Manifest.permission.CALL_PHONE,
         Manifest.permission.READ_PHONE_STATE,
         Manifest.permission.READ_CALL_LOG,
-    )
+    ) + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) listOf(Manifest.permission.ANSWER_PHONE_CALLS) else emptyList()).toTypedArray()
 
     fun checkAll(context: Context): PermissionChecklistState {
         return PermissionChecklistState(

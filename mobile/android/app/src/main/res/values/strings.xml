@@ -24,7 +24,7 @@
     <string name="section_configuration">工作台配置</string>
     <string name="badge_auto_saved">自动保存</string>
     <string name="label_device_id">设备 / 坐席 ID</string>
-    <string name="label_server_host">服务器地址（IP:端口）</string>
+    <string name="label_server_host">服务器地址</string>
     <string name="placeholder_server_host">例如 192.168.1.100:8000</string>
     <string name="label_recording_dir">系统录音目录路径</string>
     <string name="label_scan_delay_sec">挂机扫描延迟：%1$d 秒</string>

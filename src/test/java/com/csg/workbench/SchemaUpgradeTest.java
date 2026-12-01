@@ -29,7 +29,7 @@ class SchemaUpgradeTest {
         String schema = "soongo_aftersales_empty_init_test";
         recreate(schema);
         migrateClasspath(schema);
-        assertEquals("14", latestVersion(schema));
+        assertEquals("15", latestVersion(schema));
         try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
              Statement statement = connection.createStatement()) {
             assertEquals("运营商", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-001'"));
@@ -100,7 +100,7 @@ class SchemaUpgradeTest {
             String changed = scalar(statement, "SELECT credentials_changed_at FROM account WHERE username = 'keptadmin'");
             assertTrue(changed != null && !changed.isEmpty());
         }
-        assertEquals("14", latestVersion(schema));
+        assertEquals("15", latestVersion(schema));
         assertTrue(tableExists(schema, "work_phone_device"));
         assertTrue(tableExists(schema, "evidence_item"));
         assertTrue(tableExists(schema, "sop_entry"));
@@ -138,7 +138,7 @@ class SchemaUpgradeTest {
                 + "'V13 已有工单', 'fault', 'SIM-AC-001', 'early', 'open')");
         }
         migrateClasspath(schema);
-        assertEquals("14", latestVersion(schema));
+        assertEquals("15", latestVersion(schema));
         try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
              Statement statement = connection.createStatement()) {
             assertEquals("升级前保留", scalar(statement, "SELECT title FROM problem WHERE id = 'kept-v13-problem'"));

@@ -5,6 +5,8 @@ server {
     root /var/www/aftersales-workbench;
     index index.html;
 
+    include /etc/nginx/aftersales-callbridge-phone.inc;
+
     location /api/ {
         proxy_pass http://127.0.0.1:8788;
         proxy_http_version 1.1;

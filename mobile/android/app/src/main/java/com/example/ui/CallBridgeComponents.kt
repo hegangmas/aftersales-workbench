@@ -122,9 +122,6 @@ fun ConfigurationCard(
     onDeviceIdChange: (String) -> Unit,
     onServerHostChange: (String) -> Unit,
     onRecordingDirChange: (String) -> Unit,
-    onScanDelayChange: (Int) -> Unit,
-    onHeartbeatIntervalChange: (Int) -> Unit,
-    onAutoStartBootChange: (Boolean) -> Unit,
     onTestConnection: () -> Unit,
     onReconnect: () -> Unit,
     onResetDefaults: () -> Unit,
@@ -345,7 +342,20 @@ fun ConfigurationCard(
                 imeAction = ImeAction.Done,
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+@Composable
+fun AdvancedPhoneSettings(
+    config: CallBridgeConfig,
+    onScanDelayChange: (Int) -> Unit,
+    onHeartbeatIntervalChange: (Int) -> Unit,
+    onAutoStartBootChange: (Boolean) -> Unit,
+) {
+    SectionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("高级设置", style = MaterialTheme.typography.titleMedium)
 
             // Post-Call Scan Delay Slider (1-10s)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -806,8 +816,6 @@ private fun PermissionChecklistRow(
 @Composable
 fun LiveLogConsoleCard(
     logs: List<LogEntry>,
-    isScanning: Boolean,
-    onScanAndUpload: () -> Unit,
     onClearLogs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -852,70 +860,11 @@ fun LiveLogConsoleCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = onScanAndUpload,
-                enabled = !isScanning,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                    .weight(1.35f)
-                    .heightIn(min = 48.dp)
-                    .testTag("scan_upload_button"),
-            ) {
-                if (isScanning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Sync,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isScanning) {
-                        stringResource(R.string.action_scanning)
-                    } else {
-                        stringResource(R.string.action_scan_upload)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            OutlinedButton(
-                onClick = onClearLogs,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(0.75f)
-                    .heightIn(min = 48.dp)
-                    .testTag("clear_logs_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteSweep,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.action_clear_logs),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                )
-            }
-        }
+        OutlinedButton(
+            onClick = onClearLogs,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("clear_logs_button"),
+        ) { Text(stringResource(R.string.action_clear_logs)) }
 
         Spacer(modifier = Modifier.height(12.dp))
 

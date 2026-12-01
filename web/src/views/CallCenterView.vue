@@ -28,24 +28,33 @@
         <p v-if="error" class="error">{{ error }}</p>
         <table v-else class="call-table">
           <thead>
-            <tr><th>方向</th><th>号码</th><th>时长</th><th>关联工单</th><th>录音</th></tr>
+            <tr><th>方向</th><th>号码</th><th>通话时间</th><th>时长</th><th>关联工单</th><th>录音</th></tr>
           </thead>
           <tbody>
             <tr v-for="row in filtered" :key="row.id">
               <td>{{ direction(row.callType) }}</td>
               <td>{{ row.phone || '—' }}</td>
+              <td>{{ callStart(row) }}</td>
               <td>{{ row.durationSec || 0 }} 秒</td>
               <td>
                 <button v-if="row.problemId" class="btn btn--link" type="button" @click="$emit('open', row.problemId)">{{ row.ticketNo || row.problemId }}</button>
                 <span v-else>—</span>
               </td>
               <td>
-                <a v-if="row.hasRecording" :href="'/api/callbridge/recordings/' + row.id + '/audio'">播放</a>
+                <template v-if="row.hasRecording">
+                  <button class="btn btn--link" type="button" :aria-expanded="playingId === row.id"
+                    @click="toggleRecording(row.id)">{{ playingId === row.id ? '收起' : '播放' }}</button>
+                  <template v-if="playingId === row.id">
+                    <audio :src="callBridgeAudioUrl(row.id)" controls autoplay controlslist="nodownload"
+                      aria-label="通话录音" @error="playbackError = true"></audio>
+                    <p v-if="playbackError" class="error" role="status">录音加载失败，请收起后重试。</p>
+                  </template>
+                </template>
                 <span v-else>无录音</span>
               </td>
             </tr>
             <tr v-if="!filtered.length">
-              <td colspan="5">还没有同步到的通话。话机连上后，新的来电会出现在这里。</td>
+              <td colspan="6">还没有同步到的通话。话机连上后，新的来电会出现在这里。</td>
             </tr>
           </tbody>
         </table>
@@ -76,12 +85,18 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { callBridgeLive, fetchCallCenter } from '../api/workbench'
+import { callBridgeAudioUrl, callBridgeLive, fetchCallCenter, openCallBridgeEvents } from '../api/workbench'
 import CallBridgePhoneStatus from '../components/callbridge/CallBridgePhoneStatus.vue'
 
 defineEmits(['open'])
 const body = ref({})
 const error = ref('')
+const playingId = ref(null)
+const playbackError = ref(false)
+function toggleRecording(id) {
+  playbackError.value = false
+  playingId.value = playingId.value === id ? null : id
+}
 const phone = ref(null)
 const phoneUnavailable = ref(false)
 let phoneTimer
@@ -111,8 +126,11 @@ function direction(value) {
   if (value === 'missed') return '未接'
   return '呼入'
 }
+function callStart(row) {
+  return row.callStartedAt ? String(row.callStartedAt).replace('T', ' ') : '未知'
+}
 function exportCsv() {
-  const lines = ['方向,号码,时长,工单'].concat(filtered.value.map(row => [direction(row.callType), row.phone || '', row.durationSec || 0, row.ticketNo || ''].join(',')))
+  const lines = ['方向,号码,通话时间,时长,工单'].concat(filtered.value.map(row => [direction(row.callType), row.phone || '', callStart(row), row.durationSec || 0, row.ticketNo || ''].join(',')))
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -121,11 +139,25 @@ function exportCsv() {
   link.click()
   URL.revokeObjectURL(url)
 }
-onMounted(async () => {
+let stopRecordEvents
+async function refreshRecords() {
+  try {
+    body.value = await fetchCallCenter()
+    error.value = ''
+  } catch (err) {
+    error.value = err.message || '通话记录暂不可用'
+  }
+}
+onMounted(() => {
   refreshPhone()
+  refreshRecords()
   phoneTimer = window.setInterval(refreshPhone, 5000)
-  try { body.value = await fetchCallCenter() }
-  catch (err) { error.value = err.message || '通话记录暂不可用' }
+  stopRecordEvents = openCallBridgeEvents(event => {
+    if (event === 'new_record') refreshRecords()
+  })
 })
-onUnmounted(() => window.clearInterval(phoneTimer))
+onUnmounted(() => {
+  window.clearInterval(phoneTimer)
+  if (stopRecordEvents) stopRecordEvents()
+})
 </script>

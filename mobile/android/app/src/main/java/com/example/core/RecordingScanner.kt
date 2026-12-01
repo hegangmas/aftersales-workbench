@@ -205,17 +205,21 @@ object RecordingScanner {
             }
 
             val uploadUrl = config.buildUploadUrl()
-            val callMeta = CallLogReader.readLatestCall(context)
+            val callMeta = if (stableFiles.size == 1 && pendingCandidates.size == 1) CallLogReader.readLatestCall(context) else CallMetadata()
 
             for (file in stableFiles) {
+                val matched = callMeta.takeIf {
+                    it.callTimestamp > 0 && identifiesPhone(file.nameWithoutExtension, CallLogReader.normalizedPhone(it.phone))
+                        && file.lastModified() in it.callTimestamp..(it.callTimestamp + it.durationSec * 1000 + 45_000L)
+                } ?: CallMetadata()
                 val queueItem = UploadQueueItem(
                     fileName = file.name,
                     filePath = file.absolutePath,
                     fileSizeBytes = file.length(),
-                    phone = callMeta.phone,
-                    callType = callMeta.callType,
-                    durationSec = callMeta.durationSec,
-                    callTimestamp = callMeta.callTimestamp,
+                    phone = matched.phone,
+                    callType = matched.callType,
+                    durationSec = matched.durationSec,
+                    callTimestamp = matched.callTimestamp,
                     status = UploadStatus.PENDING,
                     errorMessage = "",
                     updatedAt = System.currentTimeMillis(),
@@ -249,6 +253,52 @@ object RecordingScanner {
             }
         }
     }
+
+    suspend fun enqueueWorkCall(
+        context: Context, phone: String, callType: String, startedAt: Long, endedAt: Long,
+    ) = withContext(Dispatchers.IO) {
+        val config = CallBridgePrefs.loadConfig(context)
+        val folder = File(config.recordingDir.trim())
+        val expectedPhone = CallLogReader.normalizedPhone(phone)
+        val uploadUrl = config.buildUploadUrl()
+        if (expectedPhone.length < 6 || uploadUrl.isBlank() || !folder.isDirectory) return@withContext
+        delay(config.postCallScanDelaySec * 1000L)
+        repeat(7) {
+            val meta = CallLogReader.matchCall(context, phone, callType, startedAt - 2000L, endedAt)
+            val candidates = folder.listFiles()?.filter { file ->
+                file.isFile && file.extension.lowercase(Locale.US) in SUPPORTED_EXTENSIONS &&
+                    file.lastModified() in startedAt..(endedAt + 45_000L) &&
+                    identifiesPhone(file.nameWithoutExtension, expectedPhone)
+            }.orEmpty()
+            val file = candidates.singleOrNull()
+            if (candidates.size > 1) {
+                EventLogStore.warn("找到多份可能的通话录音，请核对后手动上传")
+                return@withContext
+            }
+            if (meta != null && file != null) {
+                if (CallBridgePrefs.isFileUploaded(context, file.name) ||
+                    UploadQueueStore.items.value.any { it.fileName == file.name }
+                ) return@withContext
+                val length = file.length()
+                val modified = file.lastModified()
+                delay(STABILITY_CHECK_DELAY_MS)
+                if (length > 0 && file.length() == length && file.lastModified() == modified) {
+                    val item = UploadQueueItem(file.name, file.absolutePath, length, meta.phone,
+                        meta.callType, meta.durationSec, meta.callTimestamp, UploadStatus.PENDING)
+                    UploadQueueStore.upsert(context, item)
+                    enqueueWorker(context, item, config.deviceId.trim(), uploadUrl, replaceExisting = false)
+                    EventLogStore.upload("本次工作通话录音已加入自动上传队列")
+                    return@withContext
+                }
+            }
+            delay(4000L)
+        }
+        EventLogStore.warn("本次工作通话未找到可唯一匹配的录音，请检查系统录音")
+    }
+
+    private val phoneToken = Regex("[+0-9][0-9+ -]{5,}")
+    private fun identifiesPhone(name: String, expected: String): Boolean =
+        phoneToken.findAll(name).any { CallLogReader.normalizedPhone(it.value) == expected }
 
     fun retryItem(context: Context, item: UploadQueueItem) {
         val config = CallBridgePrefs.loadConfig(context)

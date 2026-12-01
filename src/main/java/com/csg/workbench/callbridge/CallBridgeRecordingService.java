@@ -39,7 +39,7 @@ public class CallBridgeRecordingService {
     }
 
     @Transactional
-    public IngestResult ingest(String deviceId, String phone, String callType, int durationSec, String fileName, byte[] body) {
+    public IngestResult ingest(String deviceId, String phone, String callType, int durationSec, String fileName, byte[] body, Long callTimestamp) {
         String device = deviceId == null || deviceId.trim().isEmpty() ? "unknown" : deviceId.trim();
         if (!CallBridgePhones.isDeviceId(device)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工作机编号无效");
@@ -49,6 +49,10 @@ public class CallBridgeRecordingService {
         String safeName = CallBridgePhones.safeFileName(fileName);
         int duration = Math.max(0, durationSec);
         byte[] bytes = body == null ? new byte[0] : body;
+        LocalDateTime callStartedAt = callTimestamp != null && callTimestamp >= 946684800000L
+            && callTimestamp <= System.currentTimeMillis() + 300_000L
+            ? LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(callTimestamp), java.time.ZoneId.systemDefault())
+            : null;
         lock(device);
 
         Map<String, Object> existing = mapper.findRecordByNatural(device, caller, type, safeName);
@@ -62,6 +66,7 @@ public class CallBridgeRecordingService {
             row.put("fileName", safeName);
             row.put("filePath", "");
             row.put("fileSize", Long.valueOf(bytes.length));
+            row.put("callStartedAt", callStartedAt);
             try {
                 mapper.insertRecord(row);
                 recordId = CallBridgeViews.longValue(row.get("id")).longValue();
@@ -81,12 +86,13 @@ public class CallBridgeRecordingService {
         update.put("durationSec", Integer.valueOf(duration));
         update.put("filePath", file.toString());
         update.put("fileSize", Long.valueOf(bytes.length));
+        update.put("callStartedAt", callStartedAt);
         mapper.updateRecordFile(update);
 
         Long draftId = null;
         String draftStatus = CallBridgeDraftPolicy.NONE;
         if (!CallBridgeDraftPolicy.NONE.equals(CallBridgeDraftPolicy.onUpload(type, false))) {
-            DraftWrite written = upsertInboundDraft(device, caller, type, duration, Long.valueOf(recordId), null, null);
+            DraftWrite written = upsertInboundDraft(device, caller, type, duration, Long.valueOf(recordId), null, null, callStartedAt);
             draftId = written.id;
             draftStatus = written.status;
         }
@@ -118,7 +124,7 @@ public class CallBridgeRecordingService {
         if (mapper.findDraftBySource(source) != null) {
             return;
         }
-        upsertInboundDraft(deviceId, caller, callType, 0, null, source, username);
+        upsertInboundDraft(deviceId, caller, callType, 0, null, source, username, null);
     }
 
     @Transactional
@@ -189,7 +195,7 @@ public class CallBridgeRecordingService {
     }
 
     private DraftWrite upsertInboundDraft(String deviceId, String phone, String callType, int duration, Long recordId,
-                                          String sessionSource, String username) {
+                                          String sessionSource, String username, LocalDateTime callStartedAt) {
         String account = username == null || username.isEmpty() ? boundAccount(deviceId) : username;
         CustomerSnap customer = lookup(phone);
         Map<String, Object> open = phone.isEmpty() ? null : mapper.findOpenProblemByPhone(phone);
@@ -197,7 +203,15 @@ public class CallBridgeRecordingService {
         String source = recordId == null ? sessionSource : CallBridgeDraftPolicy.sourceForRecord(recordId.longValue());
         Map<String, Object> draft = source == null ? null : mapper.findDraftBySource(source);
         if (draft == null && recordId != null && !phone.isEmpty()) {
-            draft = mapper.findOpenSessionDraft(deviceId, phone);
+            if (callStartedAt == null) {
+                draft = mapper.findOpenSessionDraft(deviceId, phone);
+            } else {
+                long started = CallBridgeViews.epochMillis(callStartedAt);
+                List<Map<String, Object>> candidates = mapper.matchOpenSessionDraft(deviceId, phone, started - 10_000L, started + 10_000L);
+                if (candidates.size() == 1) {
+                    draft = candidates.get(0);
+                }
+            }
         }
         String problemId = open == null ? null : CallBridgeViews.text(open.get("id"));
         boolean writeActivity = open != null;
@@ -547,6 +561,7 @@ public class CallBridgeRecordingService {
             Object path = row.get("filePath");
             row.put("hasRecording", Boolean.valueOf(path != null && !String.valueOf(path).trim().isEmpty()));
             row.remove("filePath");
+            row.put("callStartedAt", CallBridgeViews.time(row.get("callStartedAt")));
         }
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("items", rows);

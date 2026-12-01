@@ -133,19 +133,35 @@ public class CallBridgeWorkbenchController {
     public Map<String, Object> command(Authentication auth, @Valid @RequestBody CommandRequest request) {
         requireInternal(auth);
         String action = request.action == null ? "" : request.action.trim();
-        if (!"dial".equals(action)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前手机端仅支持下发回拨任务，请在手机上接听或挂断");
+        boolean remoteControl = "answer".equals(action) || "hangup".equals(action);
+        if (!"dial".equals(action) && !remoteControl) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不支持的电话指令");
         }
         String deviceId = request.deviceId == null ? "" : request.deviceId.trim();
         Map<String, Object> live = signals.live(auth.getName());
         String ownDevice = CallBridgeViews.text(live.get("deviceId"));
         if (deviceId.isEmpty()) {
             deviceId = ownDevice;
-        } else if (!deviceId.equals(ownDevice) && !supervisor(auth)) {
+        } else if (!deviceId.equals(ownDevice) && (remoteControl || !supervisor(auth))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只能操作自己绑定的工作机");
         }
         if (!CallBridgePhones.isDeviceId(deviceId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先绑定工作机");
+        }
+        if (remoteControl) {
+            if (!CallBridgeViews.flag(live.get("remoteCallControl"))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "工作手机未允许网页控制，请在手机上操作");
+            }
+            Object current = live.get("live");
+            if (!(current instanceof Map)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "当前没有可操作的通话");
+            }
+            Map<?, ?> call = (Map<?, ?>) current;
+            String expectedPhase = "answer".equals(action) ? "ringing" : "offhook";
+            String currentStart = CallBridgeViews.text(call.get("startedAt"));
+            if (!expectedPhase.equals(call.get("phase")) || currentStart.isEmpty() || !currentStart.equals(request.startedAt)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "通话状态已变化，请刷新后重试");
+            }
         }
         String phone = CallBridgePhones.normalize(request.phone);
         if ("dial".equals(action) && phone.length() < 3) {
@@ -252,5 +268,6 @@ public class CallBridgeWorkbenchController {
         public String action;
         public String phone;
         public String deviceId;
+        public String startedAt;
     }
 }

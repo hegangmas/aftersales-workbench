@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class HealthCheckResult(
@@ -30,7 +31,7 @@ object HealthChecker {
     suspend fun testConnection(config: CallBridgeConfig): HealthCheckResult = withContext(Dispatchers.IO) {
         val url = config.buildHealthUrl()
         if (url.isBlank()) {
-            val msg = "服务器地址为空，请先填写 IP:端口"
+            val msg = "请填写有效的服务器地址，例如 http://服务器/callbridge-phone"
             EventLogStore.warn("连通性检测取消：$msg")
             return@withContext HealthCheckResult(success = false, message = msg)
         }
@@ -43,7 +44,10 @@ object HealthChecker {
             probeClient.newCall(request).execute().use { response ->
                 val latency = (SystemClock.elapsedRealtime() - startElapsed).coerceAtLeast(1L)
                 val code = response.code
-                if (response.isSuccessful) {
+                val isBridge = response.isSuccessful && runCatching {
+                    JSONObject(response.body?.string().orEmpty()).optBoolean("ok")
+                }.getOrDefault(false)
+                if (isBridge) {
                     val msg = "连接成功（HTTP $code，延迟 ${latency}ms）"
                     EventLogStore.upload("连通性检测通过：$msg")
                     HealthCheckResult(
@@ -53,7 +57,11 @@ object HealthChecker {
                         message = msg,
                     )
                 } else {
-                    val msg = "服务器响应异常（HTTP $code，延迟 ${latency}ms）"
+                    val msg = if (response.isSuccessful) {
+                        "地址可访问，但没有返回 CallBridge 健康状态。请核对路径。"
+                    } else {
+                        "服务器响应异常（HTTP $code，延迟 ${latency}ms）"
+                    }
                     EventLogStore.error("连通性检测失败：$msg")
                     HealthCheckResult(
                         success = false,
