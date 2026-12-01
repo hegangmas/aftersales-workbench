@@ -38,6 +38,16 @@ public class DeviceController {
         return devices.listCustomers();
     }
 
+    @GetMapping("/api/admin/customer-sla")
+    public List<Map<String, Object>> customerSla(Authentication auth) {
+        String role = com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(auth);
+        if (!("admin".equals(role) || "dispatcher".equals(role) || "quality".equals(role))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "只有管理员、调度或质量可以查看客户类型工时");
+        }
+        return devices.listCustomerSla();
+    }
+
     @GetMapping("/api/customers/projects")
     public List<Map<String, Object>> projects(Authentication auth) {
         com.csg.workbench.auth.Permissions.require(

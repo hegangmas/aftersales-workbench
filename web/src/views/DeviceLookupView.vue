@@ -39,6 +39,10 @@
     </div>
 
     <!-- 空状态引导 -->
+    <section v-if="searching && !device" class="panel" aria-busy="true">
+      <div class="skel"></div>
+      <div class="skel" style="margin-top:12px"></div>
+    </section>
     <section v-if="!device && !searching" class="panel empty-guide">
       <div class="badge badge--brand empty-guide-badge">设备档案</div>
       <h2>最近桩</h2>
@@ -114,6 +118,11 @@ const query = ref('')
 const recentPiles = ref([])
 onMounted(async () => {
   try { recentPiles.value = await fetchRecentDevices() } catch (err) { recentPiles.value = [] }
+  const first = recentPiles.value[0]
+  if (first && first.sn && !query.value) {
+    query.value = first.sn
+    await runSearch()
+  }
 })
 const lastSearchedQuery = ref('')
 const failSource = ref('')

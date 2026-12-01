@@ -11,7 +11,7 @@
       <button v-if="canCancel" type="button" class="btn secondary" :disabled="busy" @click="toggleTool('cancel')">取消工单</button>
     </div>
 
-    <div v-if="activeTool" class="ws-tool-drawer">
+    <div v-if="activeTool && activeTool !== 'dispatch' && activeTool !== 'quick'" class="ws-tool-drawer">
       <form v-if="activeTool === 'note'" class="stack-form" @submit.prevent="$emit('save-note')">
         <label class="field-label" for="note">保存跟进记录</label>
         <textarea id="note" :value="draft.note" class="text-area" maxlength="1500" placeholder="记录通话确认情况、排查动作与下一步计划" @input="updateDraft('note', $event.target.value)"></textarea>
@@ -35,25 +35,43 @@
         <button class="btn primary btn-sm" type="submit" :disabled="busy || !cancelReason.trim()">确认取消</button>
       </form>
 
-      <DispatchCredentialPanel
-        v-else-if="activeTool === 'dispatch'"
+    </div>
+
+    <DispatchCredentialPanel
+        v-if="activeTool === 'dispatch'"
         :problem="problem"
+        :device="device"
         :busy="busy"
         :gap="evidenceGap"
         :can-exempt="canExempt"
+        @close="emit('update:activeTool', '')"
+        @add-evidence="$emit('add-evidence', $event)"
         @submit="$emit('dispatch-panel', $event)"
       />
 
-      <form v-else-if="activeTool === 'quick'" class="stack-form" @submit.prevent="submitQuickPanel">
-        <label class="field-label" for="quick-record">问题处理记录</label>
-        <textarea id="quick-record" v-model="quickRecord" class="text-area" maxlength="1000" required placeholder="记录远程处理方式和恢复情况"></textarea>
-        <label class="field-label">是否闭环</label>
-        <label class="sop-check"><input v-model="quickClosed" type="checkbox"> <span>已闭环，直接结案</span></label>
-        <button class="btn primary btn-sm" type="submit" :disabled="busy || !quickRecord.trim()">{{ quickClosed ? '确认闭环' : '保存处理记录' }}</button>
-      </form>
+    <dialog v-if="activeTool === 'quick'" ref="quickDlg" class="modal-card narrow" aria-labelledby="quick-title" closedby="any" @close="emit('update:activeTool', '')">
+          <form @submit.prevent="submitQuickPanel">
+            <div class="modal-head">
+              <h1 id="quick-title">快通道结案 · {{ problem.ticketNo || problem.id }}</h1>
+              <button class="btn secondary btn-sm" type="button" @click="quickDlg.close()">关闭</button>
+            </div>
+            <p class="amber-hint">快通道结案不校验证据，只记录处理结果。适用于电话或远程即可解决的简单工单。</p>
+            <label class="field-label req" for="quick-record">问题处理记录</label>
+            <textarea id="quick-record" v-model="quickRecord" class="text-area" maxlength="1000" required placeholder="例如：电话指导客户断电后恢复充电" autofocus></textarea>
+            <p class="field-label">是否闭环</p>
+            <div class="yesno">
+              <button type="button" class="btn secondary" :aria-pressed="quickClosed" @click="quickClosed = true">是，闭环</button>
+              <button type="button" class="btn secondary" :aria-pressed="!quickClosed" @click="quickClosed = false">否，转跟进</button>
+            </div>
+            <div class="modal-foot">
+              <button class="btn secondary" type="button" @click="quickDlg.close()">取消</button>
+              <button class="btn primary" type="submit" :disabled="busy || !quickRecord.trim()">提交</button>
+            </div>
+          </form>
+    </dialog>
 
       <WorkflowExtras
-        v-else-if="activeTool === 'suspend' || activeTool === 'escalate'"
+        v-if="activeTool === 'suspend' || activeTool === 'escalate'"
         :mode="activeTool"
         :problem="problem"
         :busy="busy"
@@ -65,7 +83,6 @@
         @quick-close="onQuickClose"
         @escalate="$emit('escalate', $event)"
       />
-    </div>
   </section>
 
   <!-- 待验收状态专属验收闭环卡 -->
@@ -110,7 +127,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import WorkflowExtras from '../WorkflowExtras.vue'
 import DispatchCredentialPanel from './DispatchCredentialPanel.vue'
 import { dispatchEvidenceGap } from '../../status'
@@ -118,6 +135,7 @@ import { roleLabel } from '../../status'
 
 const props = defineProps({
   problem: { type: Object, required: true },
+  device: { type: Object, default: null },
   draft: { type: Object, required: true },
   assignees: { type: Array, default: () => [] },
   evidenceLabels: { type: Object, required: true },
@@ -135,7 +153,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'update:activeTool', 'open-dispatch', 'save-note', 'handoff',
+  'update:activeTool', 'open-dispatch', 'save-note', 'handoff', 'add-evidence', 'dispatch-panel',
   'suspend', 'quick-close', 'escalate', 'accept-v11', 'reopen-v11', 'cancel-v11'
 ])
 
@@ -143,6 +161,12 @@ function prefillOldPartNo() {
   return props.problem?.oldPartNo || (props.problem?.fieldOrders && props.problem.fieldOrders[0]?.oldPartNo) || ''
 }
 
+const quickDlg = ref(null)
+watch(() => props.activeTool, async (tool) => {
+  if (tool !== 'quick') return
+  await nextTick()
+  if (quickDlg.value && !quickDlg.value.open) quickDlg.value.showModal()
+})
 const exemptChecked = ref(false)
 const exemptReason = ref('')
 const oldPartNo = ref(prefillOldPartNo())

@@ -50,6 +50,32 @@
       </div>
     </header>
 
+    <div class="page-split" style="margin-bottom:16px;">
+      <section class="panel">
+        <div class="fig2-card-head">
+          <h3>SOP 版本管理</h3>
+          <div>
+            <button class="btn secondary btn-sm" type="button" @click="downloadSopTemplate">下载模板</button>
+            <button class="btn secondary btn-sm" type="button" @click="showNewFaultForm = true">批量导入</button>
+          </div>
+        </div>
+        <p v-for="group in categoryGroups" :key="'ver-' + group.category">
+          {{ group.category }}
+          <span class="muted">{{ group.publishedEntry ? group.publishedEntry.version : '未发布' }}</span>
+          <button class="btn btn--link" type="button" @click="selectCategory(group.category)">编辑</button>
+        </p>
+      </section>
+      <section class="panel">
+        <h3>规则配置</h3>
+        <p v-for="row in customerSla" :key="row.customerType">{{ row.customerType }} SLA {{ row.slaMinutes }} 分钟</p>
+        <p>超时升级：超时 30 分钟推调度，超时 2 小时升级主管。</p>
+        <p>判定门槛：A 级自主处置，B 级二线确认，C 级换装挂账。</p>
+        <p>快通道：不校验证据，只记录处理结果。</p>
+        <h3>字典同步</h3>
+        <p class="muted">网点、故障分类和客户类型随主数据只读展示，编辑仍在下方步骤区。</p>
+      </section>
+    </div>
+
     <!-- 新建故障内联面板 -->
     <form
       v-if="showNewFaultForm"
@@ -342,6 +368,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
+  fetchCustomerSla,
   listAdminSops,
   publishAdminSop,
   saveAdminSop
@@ -368,6 +395,7 @@ const evidenceOptions = Object.keys(EVIDENCE_TYPE_LABELS).map(value => ({
   label: EVIDENCE_TYPE_LABELS[value]
 }))
 
+const customerSla = ref([])
 const loading = ref(false)
 const busy = ref(false)
 const categoryGroups = ref([])
@@ -590,8 +618,20 @@ async function loadSops(preferredCategory, preferredVersionId) {
   }
 }
 
+function downloadSopTemplate() {
+  const lines = ['故障分类,步骤,动作,判定标准,必传证据,责任人']
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'sop-template.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 onMounted(() => {
   loadSops()
+  fetchCustomerSla().then(rows => { customerSla.value = rows || [] }).catch(() => { customerSla.value = [] })
 })
 
 function selectCategory(category) {

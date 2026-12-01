@@ -3,16 +3,19 @@
     <header class="card sop-topbar">
       <div class="topbar-left">
         <nav class="sop-breadcrumb" aria-label="当前位置">
-          <span>知识库</span>
+          <strong class="crumb-current">知识库 SOP</strong>
           <span class="crumb-sep" aria-hidden="true">/</span>
-          <strong class="crumb-current">{{ activeGroup ? activeGroup.category : '全部故障' }}</strong>
+          <span>{{ activeGroup ? activeGroup.category : '全部故障' }}</span>
         </nav>
-
-        <span class="badge badge--lock">
-          只读发布版 · 仅展示生效 SOP
-        </span>
+        <span class="badge badge--lock">只读发布版</span>
       </div>
+      <button class="btn secondary btn-sm" type="button" @click="downloadTemplate">模板下载</button>
     </header>
+    <section class="panel">
+      <h3>版本与维护</h3>
+      <p>生效版本 {{ displayedEntry && displayedEntry.version ? displayedEntry.version : '—' }}</p>
+      <p class="muted">这里只展示已发布步骤。编辑、评审和发布在「SOP 与规则」。</p>
+    </section>
 
     <div
       v-if="statusNotice.text"
@@ -205,6 +208,20 @@ const loading = ref(false)
 const categoryGroups = ref([])
 const activeCategoryName = ref('')
 const statusNotice = reactive({ text: '', tone: 'info' })
+
+function downloadTemplate() {
+  const entry = displayedEntry.value || {}
+  const lines = [entry.category || 'SOP', '版本 ' + (entry.version || '')]
+    .concat((entry.customerSteps || []).map((step, index) => '客户 ' + (index + 1) + '. ' + step))
+    .concat((entry.onsiteSteps || []).map((step, index) => '现场 ' + (index + 1) + '. ' + step))
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'sop-template.txt'
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 function noopStatusBadge() {
   return ''

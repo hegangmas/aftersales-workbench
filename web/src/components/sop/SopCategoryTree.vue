@@ -218,9 +218,7 @@ const filteredGroups = computed(() => {
 
 .tree-node-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .tree-node-meta {

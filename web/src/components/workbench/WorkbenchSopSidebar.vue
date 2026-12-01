@@ -3,6 +3,7 @@
     <section class="panel">
       <div class="ws-card-hd">
         <h3>SOP · {{ problem.category || '无法充电·桩体' }}</h3>
+        <button type="button" class="btn btn--link" @click="$emit('go-knowledge')">完整 SOP</button>
         <span class="mini-tag info">{{ problem.sop?.version || 'V3.0' }}</span>
       </div>
       <div class="kb-group-title">客户自助段（电话里直接念）</div>
@@ -64,7 +65,7 @@ const props = defineProps({
   canSeeDevice: Boolean
 })
 
-defineEmits(['open', 'go-device'])
+defineEmits(['open', 'go-device', 'go-knowledge'])
 
 const checkedCustomer = ref([])
 const customerSteps = computed(() => (props.problem.sop?.customerSteps || []).slice(0, 3))

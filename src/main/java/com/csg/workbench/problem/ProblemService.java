@@ -331,6 +331,7 @@ public class ProblemService {
         summary.put("slaOverdueCount", Integer.valueOf(slaOverdue));
         summary.put("overdueDefinition", "未闭环且 SLA 已到期");
         summary.put("total", Integer.valueOf(countOf(counts, "total")));
+        summary.put("todayCount", Integer.valueOf(countOf(counts, "todayCount")));
         summary.put("due", Integer.valueOf(mapper.dueCount(now, 0, actor)));
         summary.put("dueMine", Integer.valueOf(mapper.dueCount(now, 1, actor)));
         summary.put("mine", Integer.valueOf(mapper.mineCount(actor)));

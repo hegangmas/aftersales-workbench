@@ -22,7 +22,7 @@ public class BoardQueries {
             sql.append("(SELECT c.customer_type FROM customer_profile c WHERE c.id = p.customer_id) AS customerType, ");
             sql.append("(SELECT c.name FROM customer_profile c WHERE c.id = p.customer_id) AS customerName, ");
             sql.append("(SELECT COUNT(*) FROM activity a WHERE a.problem_id = p.id AND a.action = 'suspend') AS suspendCount, ");
-            sql.append("p.version AS version, p.updated_at AS updatedAt, ");
+            sql.append("p.version AS version, p.created_at AS createdAt, p.updated_at AS updatedAt, ");
             sql.append("(SELECT COUNT(*) FROM field_order fo WHERE fo.problem_id = p.id ");
             sql.append("AND fo.state IN ('linked', 'in_progress')) AS activeFieldOrders, ");
             sql.append("(SELECT f.next_step FROM followup f WHERE f.problem_id = p.id AND f.state = 'open' ");

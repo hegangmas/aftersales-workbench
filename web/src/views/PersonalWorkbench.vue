@@ -22,6 +22,7 @@
       </form>
     </div>
 
+    <div v-if="deviceLoading && !device" class="skel" aria-busy="true"></div>
     <p v-if="refreshNote" role="status" class="stage-note">{{ refreshNote }}</p>
     <p v-if="handlingDenied" role="status" class="permission-note">{{ handlingDenied }}</p>
     <p v-if="inlineNotice" role="status" class="stage-note">{{ inlineNotice }}</p>
@@ -30,7 +31,9 @@
       <h2>受理工作台</h2>
       <span class="tk-no mono">{{ number }}</span>
       <span class="mini-tag info handle-capsule" :title="handleTitle">第 {{ handleCount }} 次</span>
-      <span class="muted">同桩历史 {{ problem.samePileCount || 0 }} · 通话记录 {{ problem.callRecordCount || 0 }}</span>
+      <span v-if="problem.grade" class="mini-tag">判定 {{ problem.grade }} 级</span>
+      <button type="button" class="btn secondary btn-sm" @click="$emit('go-device', problem.device)">同桩历史 {{ problem.samePileCount || 0 }}</button>
+      <button type="button" class="btn secondary btn-sm">通话记录 {{ problem.callRecordCount || 0 }}</button>
       <span class="status" :class="currentStatus.tone"><i></i>{{ currentStatus.label }}</span>
       <span class="mini-tag" :class="mark.tone">{{ mark.label }}</span>
       <button
@@ -74,6 +77,8 @@
 
           <dl class="ws-kv">
             <dt>安装日期</dt><dd>{{ device?.installedAt || '—' }}</dd>
+            <dt>品牌</dt><dd>{{ device?.pileBrand || '—' }}</dd>
+            <dt>型号</dt><dd>{{ device?.model || '—' }}</dd>
             <dt>项目令号</dt><dd>{{ device?.projectCode || problem.projectCode || '—' }}</dd>
             <dt>整装料号</dt><dd>{{ device?.assemblyPartNo || '—' }}</dd>
             <dt>SIM</dt><dd>{{ device?.simNo || '—' }}<span v-if="device?.simExpiresAt" class="muted"> · 至 {{ device.simExpiresAt }}</span></dd>
@@ -108,27 +113,12 @@
               <span v-if="!deviceLoading && device?.realtimeTelemetry" class="muted">· {{ device.realtimeTelemetry }}</span>
             </dd>
           </dl>
+          <p v-if="deviceLoading && !device" class="skel" aria-hidden="true"></p>
+          <p class="muted">
+            <button v-if="device?.deepLinks?.mesBatch" type="button" class="btn secondary btn-sm" @click="openLink(device.deepLinks.mesBatch)">MES</button>
+            <button v-if="device?.deepLinks?.installOrder" type="button" class="btn secondary btn-sm" @click="openLink(device.deepLinks.installOrder)">智享乐装</button>
+          </p>
           <p v-if="deviceError" class="muted" style="margin-top:8px;">{{ deviceError }}</p>
-        </section>
-
-        <section class="panel">
-          <div class="ws-card-hd">
-            <h3>通话与跟进</h3>
-            <button
-              v-if="canProcess"
-              type="button"
-              class="btn soft btn-xs nowrap"
-              @click="activeTool = activeTool === 'note' ? '' : 'note'"
-            >＋ 写跟进</button>
-          </div>
-          <ul v-if="followupList.length" class="ws-timeline">
-            <li v-for="(act, idx) in followupList" :key="idx">
-              <span class="mono muted">{{ dateLabel(act.createdAt).slice(5, 16) }}</span>
-              <span>{{ act.note }}</span>
-              <span class="muted">· {{ act.actor }}</span>
-            </li>
-          </ul>
-          <p v-else class="muted">暂无电话跟进记录。</p>
         </section>
 
         <WorkbenchEvidenceFold
@@ -147,7 +137,7 @@
         <section class="panel">
           <div class="ws-card-hd">
             <h3>工单信息</h3>
-            <span class="muted">✎ 修改自动记录修改人</span>
+            <span class="muted">修改会记入审计</span>
           </div>
           <dl class="ws-kv">
             <dt>工单号</dt><dd class="mono">{{ number }}</dd>
@@ -168,7 +158,7 @@
                 <span v-if="lastFieldEdit" class="mod-by">{{ lastFieldEdit }}</span>
               </template>
             </dd>
-            <dt>故障节点</dt><dd class="muted">{{ problem.symptomTags || '—' }}</dd>
+            <dt>故障节点</dt><dd>{{ problem.symptomTags || problem.category || '—' }}</dd>
             <dt>紧急度</dt>
             <dd>
               <template v-if="editingField === 'urgency'">
@@ -187,9 +177,10 @@
             </dd>
             <dt>SLA</dt>
             <dd>
+              <span class="mini-tag info">{{ customerTypeText }}</span>
               <span>{{ device?.slaMinutes || problem.slaMinutes || '—' }} 分钟</span>
-              <span v-if="sla" class="mini-tag" :class="sla.overdue ? 'danger' : (sla.unaccepted ? 'neutral' : 'warn')">{{ sla.text }}</span>
-              <span v-else class="muted">已完结</span>
+              <span v-if="sla" class="sla-chip" :class="sla.overdue ? 'is-over' : 'is-ok'">{{ sla.text }}</span>
+              <span v-else class="sla-chip is-done">已完结</span>
             </dd>
             <dt>处理人</dt>
             <dd class="ws-handler-cell">
@@ -240,6 +231,7 @@
           :can-dispatch="canDispatch"
           :can-assign-others="canAssignOthers"
           :can-exempt="canExempt"
+          :device="device"
           :can-accept="canAccept"
           :unowned="unowned"
           :is-terminal="isTerminal"
@@ -253,6 +245,20 @@
           @reopen-v11="$emit('reopen-v11', $event)"
           @cancel-v11="$emit('cancel-v11', $event)"
         />
+        <section class="panel">
+          <div class="ws-card-hd">
+            <h3>最近跟进与流转</h3>
+            <button v-if="canProcess" type="button" class="btn soft btn-xs" @click="activeTool = 'note'">写跟进</button>
+          </div>
+          <ul v-if="followupList.length" class="ws-timeline">
+            <li v-for="(act, idx) in followupList" :key="idx">
+              <span class="mono muted">{{ dateLabel(act.createdAt).slice(5, 16) }}</span>
+              <span>{{ act.note || act.action }}</span>
+              <span class="muted">· {{ act.actor }}</span>
+            </li>
+          </ul>
+          <p v-else class="muted">暂无跟进记录。</p>
+        </section>
       </div>
 
       <WorkbenchSopSidebar
@@ -262,6 +268,7 @@
         :can-see-device="canSeeDevice"
         @open="$emit('open', $event)"
         @go-device="$emit('go-device', $event)"
+        @go-knowledge="$emit('go-knowledge')"
       />
     </div>
   </article>
@@ -450,6 +457,9 @@ async function saveProfileEdit(field) {
   }
 }
 
+function openLink(url) {
+  if (url) window.open(url, '_blank', 'noopener')
+}
 function submitBind() {
   emit('bind-device', bindSn.value.trim())
   bindSn.value = ''

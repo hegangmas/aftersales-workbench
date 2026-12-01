@@ -549,7 +549,7 @@ table.tickets { width: 100%; min-width: 960px; border-collapse: separate; border
 .section-card h2 { margin-bottom: 10px; font-size: 14px; color: var(--pine-ink); }
 .stack-form, .stack-form form { display: grid; gap: 8px; }
 .stack-form label, .field-label { color: #334155; font-size: 12px; font-weight: 600; }
-.stack-form input, .stack-form select, .stack-form textarea, .text-input, .text-area {
+.stack-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .stack-form select, .stack-form textarea, .text-input, .text-area {
   width: 100%;
   min-height: 40px;
   padding: 8px 10px;

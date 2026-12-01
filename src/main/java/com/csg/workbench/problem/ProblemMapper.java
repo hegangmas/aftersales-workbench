@@ -129,7 +129,8 @@ public interface ProblemMapper {
         + "COALESCE(SUM(p.state = 'pending_accept'), 0) AS pendingAcceptCount, "
         + "COALESCE(SUM(p.state = 'closed'), 0) AS closedCount, "
         + "COALESCE(SUM(p.state = 'cancelled'), 0) AS cancelledCount, "
-        + "COALESCE(SUM(p.device_pending = 1 AND p.state NOT IN ('closed', 'cancelled', 'resolved')), 0) AS devicePendingCount "
+        + "COALESCE(SUM(p.device_pending = 1 AND p.state NOT IN ('closed', 'cancelled', 'resolved')), 0) AS devicePendingCount, "
+        + "COALESCE(SUM(DATE(p.created_at) = CURDATE()), 0) AS todayCount "
         + "FROM problem p")
     Map<String, Object> boardSummary();
 

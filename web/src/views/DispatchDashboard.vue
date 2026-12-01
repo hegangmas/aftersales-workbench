@@ -45,6 +45,8 @@
       :unclaimed-count-display="unclaimedCountDisplay"
       :has-sla-data="hasSlaData"
       :overdue-count-display="overdueCountDisplay"
+      :processing-count="processingCount"
+      :suspended-count="suspendedCount"
       :has-compromise-data="hasCompromiseData"
       :compromise-count-display="compromiseCountDisplay"
       @open-unclaimed="$emit('open-board', 'unclaimed')"
@@ -97,6 +99,7 @@
               <colgroup>
                 <col class="col-order" />
                 <col class="col-channel" />
+                <col class="col-channel" />
                 <col class="col-title" />
                 <col class="col-sla" />
                 <col class="col-status" />
@@ -105,6 +108,7 @@
               <thead>
                 <tr>
                   <th>工单号</th>
+                  <th>客户</th>
                   <th>来源</th>
                   <th>故障</th>
                   <th>SLA剩余</th>
@@ -117,6 +121,7 @@
                   <td>
                     <button type="button" class="order-btn" @click="$emit('open', row.item.id)">{{ row.number }}</button>
                   </td>
+                  <td>{{ row.item.customerName || row.item.customerType || '—' }}</td>
                   <td><span class="channel-pill">{{ row.channel }}</span></td>
                   <td>
                     <div class="title-cell">
@@ -129,7 +134,7 @@
                     </div>
                   </td>
                   <td>
-                    <span class="sla-text" :class="row.sla.tone">
+                    <span class="sla-chip" :class="row.sla.overdue ? 'is-over' : 'is-ok'">
                       <i v-if="row.sla.tone === 'overdue' || row.sla.tone === 'soon'"></i>
                       {{ row.sla.label }}
                     </span>
@@ -189,20 +194,42 @@
         </footer>
       </section>
 
-      <DispatchAgentPanel
-        :has-real-assignees="hasRealAssignees"
-        :on-duty-count="onDutyCount"
-        :agent-rows="agentRows"
-        :busy="busy"
-        :updating-agent="updatingAgent"
-        :duty-error="dutyError"
-        :assign-notice="assignNotice"
-        @cycle-duty="cycleAgentDuty"
-        @force-distribute="handleForceDistribute"
-      />
+      <section class="dash-card">
+        <h2>在岗 {{ dutyCounts.ready }} · 休息 {{ dutyCounts.break }} · 离岗 {{ dutyCounts.away }}</h2>
+        <p>今日工作量 {{ summary?.todayCount || items.length }} 单 · 待派 {{ unclaimedCountDisplay }} · 处理中 {{ processingCount }} · 挂起 {{ suspendedCount }}</p>
+        <h3>来源分布</h3>
+        <div v-for="row in sourceBars" :key="row.label" class="h-bar"><span>{{ row.label }}</span><i :style="{ width: row.width }"></i><b>{{ row.count }}</b></div>
+      </section>
     </div>
 
-    <DispatchAnalyticsRow :items="items" :assignees="assignees" :now-ms="nowMs" />
+    <div class="stat-row" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+      <section class="stat-card">
+        <p>今日时段工单量</p>
+        <div class="bar-row" aria-label="今日时段工单量">
+          <span v-for="bar in hourBars" :key="bar.hour" :class="{ 'is-peak': bar.peak }" :style="{ height: bar.height }" :title="bar.hour + ' ' + bar.count"></span>
+        </div>
+      </section>
+      <section class="stat-card">
+        <p>挂起原因分布</p>
+        <div v-for="row in suspendBars" :key="row.label" class="h-bar"><span>{{ row.label }}</span><i :style="{ width: row.width }"></i><b>{{ row.count }}</b></div>
+        <p v-if="!suspendBars.length" class="muted">当前列表没有挂起原因。</p>
+      </section>
+      <section class="stat-card">
+        <p>超时单集中在</p>
+        <div v-for="row in overdueBars" :key="row.label" class="h-bar"><span>{{ row.label }}</span><i :style="{ width: row.width }"></i><b>{{ row.count }}</b></div>
+      </section>
+    </div>
+    <DispatchAgentPanel
+      :has-real-assignees="hasRealAssignees"
+      :on-duty-count="onDutyCount"
+      :agent-rows="agentRows.slice(0, 4)"
+      :busy="busy"
+      :updating-agent="updatingAgent"
+      :duty-error="dutyError"
+      :assign-notice="assignNotice"
+      @cycle-duty="cycleAgentDuty"
+      @force-distribute="handleForceDistribute"
+    />
   </section>
 </template>
 
@@ -210,7 +237,6 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import DispatchKpiGrid from '../components/dispatch/DispatchKpiGrid.vue'
 import DispatchAgentPanel from '../components/dispatch/DispatchAgentPanel.vue'
-import DispatchAnalyticsRow from '../components/dispatch/DispatchAnalyticsRow.vue'
 import { updateUserDuty } from '../api/workbench'
 import {
   avatarTone, channelLabel, displayStatus, initial, isUnowned, kindLabel,
@@ -228,7 +254,7 @@ const props = defineProps({
 const emit = defineEmits(['open', 'open-board', 'claim', 'force-distribute'])
 
 const TERMINAL_STATES = new Set(['resolved', 'closed', 'cancelled', 'answered', 'referred'])
-const POOL_PAGE_SIZE = 8
+const POOL_PAGE_SIZE = 5
 const DUTY_ORDER = ['ready', 'break', 'away']
 const DUTY_LABELS = { ready: '就绪', break: '休息', away: '离岗' }
 
@@ -305,6 +331,8 @@ const overdueCountDisplay = computed(() => {
   }
   return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
 })
+const processingCount = computed(() => Number(props.summary?.states?.processing || 0))
+const suspendedCount = computed(() => Number(props.summary?.states?.suspended || 0))
 const hasCompromiseData = computed(() => props.items.some(item => item && Object.prototype.hasOwnProperty.call(item, 'compromiseFlag')))
 const compromiseCountDisplay = computed(() => {
   if (hasCompromiseData.value) return props.items.filter(item => Number(item.compromiseFlag || 0) === 1 || item.compromiseFlag === true).length
@@ -399,6 +427,43 @@ const pageNumbers = computed(() => {
 
 watch([filterChannel, filterStatus, filterPriority, filterKeyword, () => props.items.length], () => { currentPage.value = 1 })
 watch(totalPages, nextTotal => { if (currentPage.value > nextTotal) currentPage.value = nextTotal })
+
+const dutyCounts = computed(() => {
+  const counts = { ready: 0, break: 0, away: 0 }
+  ;(props.assignees || []).forEach(item => {
+    const key = item && (item.dutyStatus || item.duty || item.status)
+    if (counts[key] !== undefined) counts[key] += 1
+    else counts.ready += 1
+  })
+  return counts
+})
+function tally(rows, keyFn) {
+  const map = {}
+  rows.forEach(row => {
+    const key = keyFn(row) || '未标注'
+    map[key] = (map[key] || 0) + 1
+  })
+  const max = Math.max(1, ...Object.values(map))
+  return Object.keys(map).map(label => ({ label, count: map[label], width: Math.round(map[label] * 100 / max) + '%' }))
+}
+const hourBars = computed(() => {
+  const counts = Array.from({ length: 10 }, (_, index) => ({ hour: String(8 + index), count: 0, height: '8%', peak: false }))
+  props.items.forEach(item => {
+    const text = String(item.createdAt || '')
+    const hour = Number(text.slice(11, 13))
+    const slot = counts.find(bar => Number(bar.hour) === hour)
+    if (slot) slot.count += 1
+  })
+  const max = Math.max(1, ...counts.map(bar => bar.count))
+  counts.forEach(bar => {
+    bar.height = Math.max(8, Math.round(bar.count * 100 / max)) + '%'
+    bar.peak = bar.count === max && bar.count > 0
+  })
+  return counts
+})
+const suspendBars = computed(() => tally(props.items.filter(item => item.suspendReason), item => item.suspendReason))
+const overdueBars = computed(() => tally(props.items.filter(item => item.slaDueAt), item => item.customerType || '未分类'))
+const sourceBars = computed(() => tally(props.items, item => channelLabel(item.channel) || item.channel || '未标注'))
 
 function rowClass(row) {
   if (row.sla.overdue) return 'row-overdue'

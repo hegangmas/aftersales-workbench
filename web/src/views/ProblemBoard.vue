@@ -91,7 +91,7 @@
         </colgroup>
         <thead>
           <tr>
-            <th>单号</th><th>问题标题</th><th>桩编码</th><th>状态</th><th>负责人</th><th>下次回访</th><th>更新时间</th><th>操作</th>
+            <th>单号</th><th>问题 / 标记</th><th>桩编码</th><th>SLA</th><th>状态</th><th>负责人</th><th>更新时间</th><th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -109,16 +109,13 @@
               </div>
             </td>
             <td><div class="device-code mono">{{ item.device || '无' }}</div></td>
+            <td><span v-if="slaOf(item)" class="sla-chip" :class="slaOf(item).overdue ? 'is-over' : 'is-ok'">{{ slaOf(item).text }}</span><span v-else class="sla-chip is-done">—</span></td>
             <td><span class="status" :class="status(item).tone"><i></i>{{ status(item).label }}</span></td>
             <td>
               <div class="owner" :class="{ unowned: unowned(item) }">
                 <span class="avatar mini" :class="unowned(item) ? 'none' : tone(item.owner)">{{ unowned(item) ? '' : initial(item.owner) }}</span>
                 <span class="clip">{{ unowned(item) ? '未认领' : item.owner }}</span>
               </div>
-            </td>
-            <td>
-              <div class="callback col-time" :class="due(item).tone"><i v-if="due(item).tone === 'overdue' || due(item).tone === 'today'"></i>{{ due(item).text }}</div>
-              <div v-if="hint(item)" class="sub clip">{{ hint(item) }}</div>
             </td>
             <td class="col-time">
               <div class="updated">{{ updated(item.updatedAt).text }}</div>
@@ -226,6 +223,7 @@ function tone(name) { return avatarTone(name) }
 function due(item) { return duePresentation(item.nextDueAt) }
 function updated(value) { return updatedPresentation(value) }
 function channel(value) { return channelLabel(value) }
+function slaOf(item) { return slaPresentation(item.slaDueAt, item.state, item.acceptedAt) }
 function badges(item) {
   const list = []
   if (item.grade) {
@@ -253,16 +251,6 @@ function badges(item) {
     list.push({ text: sla.text, tone: sla.overdue ? 'danger' : (sla.unaccepted ? 'neutral' : 'muted') })
   }
   return list
-}
-function hint(item) {
-  if (item.nextStep) return item.nextStep
-  const id = displayStatus(item).id
-  if (id === 'unclaimed') return '认领后安排回访'
-  if (id === 'fieldPending') return '待关联智享乐装现场单'
-  if (id === 'fieldActive') return '等待现场处理反馈'
-  if (id === 'verify') return '回访确认后可结案'
-  if (id === 'resolved') return '已结案'
-  return ''
 }
 function callOrdinal(item) {
   return item.ticketKind === 'second_call' ? '第 2 次' : '第 1 次'

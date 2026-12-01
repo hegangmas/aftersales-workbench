@@ -193,7 +193,7 @@ const PersonalWorkbench = defineAsyncComponent(() => import(/* webpackChunkName:
 const ProblemBoard = defineAsyncComponent(() => import(/* webpackChunkName: "view-board" */ './views/ProblemBoard.vue'))
 
 const REMEMBER_KEY = 'songguo-workbench-username'
-const pageSize = 10
+const pageSize = 20
 
 const account = ref(null)
 const authReady = ref(false)

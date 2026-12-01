@@ -117,12 +117,14 @@ public class ProblemV11Controller {
     }
 
     @GetMapping("/api/reports/monthly")
-    public Map<String, Object> monthlyReport(org.springframework.security.core.Authentication auth) {
+    public Map<String, Object> monthlyReport(org.springframework.security.core.Authentication auth,
+                                             @org.springframework.web.bind.annotation.RequestParam(required = false) Integer days) {
         com.csg.workbench.auth.Permissions.require(
             com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(auth),
             com.csg.workbench.auth.Permissions.PAGE_REPORTS,
             "当前角色无权查看指标与报表");
-        return v11.monthlyReport();
+        int span = days == null ? 6 : Math.max(0, Math.min(days.intValue(), 31));
+        return v11.monthlyReport(span);
     }
 
     public static class CreateV11Request {

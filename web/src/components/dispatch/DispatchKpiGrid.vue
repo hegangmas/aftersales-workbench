@@ -1,5 +1,5 @@
 <template>
-  <div class="kpi-grid">
+  <div class="kpi-grid cols-6">
     <div class="kpi-card">
       <div class="kpi-head">
         <span class="kpi-label">今日工单</span>
@@ -18,7 +18,7 @@
       @click="$emit('open-unclaimed')"
     >
       <div class="kpi-head">
-        <span class="kpi-label">待分配</span>
+        <span class="kpi-label">待派单</span>
         <span class="mock-badge" :class="{ warn: unclaimedCountDisplay > 0 }">
           {{ hasUnclaimedSummary ? '待认领池' : '暂无实时' }}
         </span>
@@ -29,6 +29,16 @@
       <p class="kpi-sub kpi-link">点击进入待认领池筛选 <span>→</span></p>
     </button>
 
+    <div class="kpi-card">
+      <div class="kpi-head"><span class="kpi-label">处理中</span></div>
+      <div class="kpi-value">{{ processingCount }}</div>
+      <p class="kpi-sub">正在处理的工单</p>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-head"><span class="kpi-label">今日挂起</span></div>
+      <div class="kpi-value">{{ suspendedCount }}</div>
+      <p class="kpi-sub">当前挂起未闭环</p>
+    </div>
     <div class="kpi-card" :class="{ danger: overdueCountDisplay > 0 }">
       <div class="kpi-head">
         <span class="kpi-label">已超时</span>
@@ -67,6 +77,8 @@ defineProps({
   unclaimedCountDisplay: { type: Number, default: 0 },
   hasSlaData: Boolean,
   overdueCountDisplay: { type: Number, default: 0 },
+  processingCount: { type: Number, default: 0 },
+  suspendedCount: { type: Number, default: 0 },
   hasCompromiseData: Boolean,
   compromiseCountDisplay: { type: Number, default: 0 }
 })
@@ -76,7 +88,7 @@ defineEmits(['open-unclaimed'])
 <style scoped>
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--gutter, 16px);
 }
 

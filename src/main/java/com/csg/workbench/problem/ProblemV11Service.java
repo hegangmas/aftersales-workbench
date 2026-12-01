@@ -729,6 +729,10 @@ public class ProblemV11Service {
     }
 
     public Map<String, Object> monthlyReport() {
+        return monthlyReport(6);
+    }
+
+    public Map<String, Object> monthlyReport(int days) {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         Map<String, Object> stats = mapper.monthlySummary(now);
         int total = num(stats.get("total"));
@@ -751,7 +755,8 @@ public class ProblemV11Service {
         report.put("overdueDefinition", "未闭环且 SLA 已到期");
         report.put("urgeAndComplaintSimulated", Integer.valueOf(num(stats.get("escalatedCount"))));
         report.put("byCustomerType", mapper.ticketsByCustomerType(now));
-        report.put("trend", mapper.ticketTrend(now, now.minusDays(6).withHour(0).withMinute(0).withSecond(0).withNano(0)));
+        report.put("rangeDays", Integer.valueOf(days));
+        report.put("trend", mapper.ticketTrend(now, now.minusDays(days).withHour(0).withMinute(0).withSecond(0).withNano(0)));
         return report;
     }
 

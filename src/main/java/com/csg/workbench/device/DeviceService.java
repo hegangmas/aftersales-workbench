@@ -19,6 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DeviceService {
     private static final Logger log = LoggerFactory.getLogger(DeviceService.class);
+    private static final ExecutorService SOURCE_POOL = Executors.newFixedThreadPool(4);
     private final DeviceMapper devices;
     private final ProblemMapper problems;
     private final MesClient mesClient;
@@ -211,6 +215,10 @@ public class DeviceService {
         return devices.listProjects();
     }
 
+    public List<Map<String, Object>> listCustomerSla() {
+        return devices.listCustomerSla();
+    }
+
     public List<Map<String, Object>> listChangeRequests(String sn) {
         if (sn == null || sn.trim().isEmpty()) {
             return new ArrayList<Map<String, Object>>();
@@ -251,10 +259,18 @@ public class DeviceService {
         boolean callFail = "400".equalsIgnoreCase(failSource);
         boolean lezhuangFail = "lezhuang".equalsIgnoreCase(failSource);
 
-        MesResult mes = queryMesSafe(sn, row, mesFail, now);
-        InstallResult install = queryInstallSafe(sn, row, installFail, now);
-        CallCenterResult callCenter = queryCallCenterSafe(sn, customerPhone, callFail, now);
-        LezhuangResult lezhuang = queryLezhuangSafe(sn, projectCode, lezhuangFail, now);
+        CompletableFuture<MesResult> mesFuture = CompletableFuture.supplyAsync(
+            () -> queryMesSafe(sn, row, mesFail, now), SOURCE_POOL);
+        CompletableFuture<InstallResult> installFuture = CompletableFuture.supplyAsync(
+            () -> queryInstallSafe(sn, row, installFail, now), SOURCE_POOL);
+        CompletableFuture<CallCenterResult> callFuture = CompletableFuture.supplyAsync(
+            () -> queryCallCenterSafe(sn, customerPhone, callFail, now), SOURCE_POOL);
+        CompletableFuture<LezhuangResult> lezhuangFuture = CompletableFuture.supplyAsync(
+            () -> queryLezhuangSafe(sn, projectCode, lezhuangFail, now), SOURCE_POOL);
+        MesResult mes = mesFuture.join();
+        InstallResult install = installFuture.join();
+        CallCenterResult callCenter = callFuture.join();
+        LezhuangResult lezhuang = lezhuangFuture.join();
 
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("device", sn);

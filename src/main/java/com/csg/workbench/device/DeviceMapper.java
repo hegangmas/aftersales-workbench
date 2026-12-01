@@ -55,9 +55,15 @@ public interface DeviceMapper {
     List<Map<String, Object>> listProjects();
 
     @Select("SELECT id, name, contact_name AS contactName, phone, project_code AS projectCode, "
-        + "project_name AS projectName, address, customer_type AS customerType, sla_minutes AS slaMinutes "
+        + "project_name AS projectName, address, customer_type AS customerType, sla_minutes AS slaMinutes, "
+        + "(SELECT COUNT(*) FROM device_profile d WHERE d.customer_id = customer_profile.id) AS pileCount, "
+        + "(SELECT COUNT(*) FROM problem p WHERE p.customer_id = customer_profile.id "
+        + "AND p.state NOT IN ('closed','cancelled','resolved')) AS openCount "
         + "FROM customer_profile ORDER BY id")
     List<Map<String, Object>> listCustomers();
+
+    @Select("SELECT customer_type AS customerType, sla_minutes AS slaMinutes FROM customer_type_sla ORDER BY sla_minutes")
+    List<Map<String, Object>> listCustomerSla();
 
     @Insert("INSERT INTO customer_profile (id, name, contact_name, phone, project_code, project_name, address, customer_type, sla_minutes) "
         + "VALUES (#{id}, #{name}, #{contactName}, #{phone}, #{projectCode}, #{projectName}, #{address}, #{customerType}, #{slaMinutes})")

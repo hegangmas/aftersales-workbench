@@ -9,7 +9,7 @@
           aria-label="切换左侧导航"
           @click="$emit('toggle-sidebar')"
         >☰</button>
-        <BrandLogo variant="teal" alt="松果" width="84px" />
+        <BrandLogo variant="white" alt="松果" width="84px" />
         <span class="topbar-brand-product">售后工单中台</span>
       </div>
 
