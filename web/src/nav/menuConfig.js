@@ -17,6 +17,7 @@ export const WORK_MENUS = [
   { key: 'pool', label: '统一工单池', operatorLabel: '全量工单查询', icon: 'pool' },
   { key: 'mine', label: '我的待办', icon: 'mine' },
   { key: 'workbench', label: '受理工作台', icon: 'workbench' },
+  { key: 'calls', label: '通话中心', icon: 'calls' },
   { key: 'device', label: '设备档案', icon: 'device' },
   { key: 'knowledge', label: '知识库 SOP', icon: 'knowledge' }
 ]
@@ -39,6 +40,7 @@ export const ROLE_VISIBILITY = {
     'mine',
     'device',
     'ticket-create',
+    'calls',
     'admin',
     'admin-customers',
     'admin-sop',
@@ -52,6 +54,7 @@ export const ROLE_VISIBILITY = {
     'mine',
     'device',
     'ticket-create',
+    'calls',
     'admin',
     'admin-customers',
     'admin-reports'
@@ -61,6 +64,7 @@ export const ROLE_VISIBILITY = {
     'pool',
     'mine',
     'device',
+    'calls',
     'ticket-create'
   ],
   engineer: [
@@ -72,6 +76,7 @@ export const ROLE_VISIBILITY = {
     'pool',
     'mine',
     'device',
+    'calls',
     'admin',
     'admin-sop',
     'admin-reports'

@@ -19,6 +19,9 @@ public class BoardQueries {
             sql.append("p.disposal_type AS disposalType, p.compromise_flag AS compromiseFlag, p.old_part_registered AS oldPartRegistered, ");
             sql.append("p.escalation_level AS escalationLevel, p.sla_due_at AS slaDueAt, ");
             sql.append("p.accepted_at AS acceptedAt, p.ticket_kind AS ticketKind, p.origin_ticket_no AS originTicketNo, ");
+            sql.append("(SELECT c.customer_type FROM customer_profile c WHERE c.id = p.customer_id) AS customerType, ");
+            sql.append("(SELECT c.name FROM customer_profile c WHERE c.id = p.customer_id) AS customerName, ");
+            sql.append("(SELECT COUNT(*) FROM activity a WHERE a.problem_id = p.id AND a.action = 'suspend') AS suspendCount, ");
             sql.append("p.version AS version, p.updated_at AS updatedAt, ");
             sql.append("(SELECT COUNT(*) FROM field_order fo WHERE fo.problem_id = p.id ");
             sql.append("AND fo.state IN ('linked', 'in_progress')) AS activeFieldOrders, ");
@@ -44,6 +47,7 @@ public class BoardQueries {
         if (present(params, "kind")) {
             sql.append(" AND p.kind = #{kind}");
         }
+        appendExtras(sql);
         appendBucket(sql, params);
         if (present(params, "like")) {
             sql.append(" AND (p.title LIKE #{like} ESCAPE '\\\\' OR p.device LIKE #{like} ESCAPE '\\\\' OR p.ticket_no LIKE #{like} ESCAPE '\\\\'");
@@ -71,6 +75,30 @@ public class BoardQueries {
             sql.append(" ORDER BY (p.sla_due_at IS NOT NULL), p.sla_due_at ASC, p.updated_at DESC, p.id DESC LIMIT #{limit}");
         }
         return sql.toString();
+    }
+
+    private static void appendExtras(StringBuilder sql) {
+        String customerType = BoardFilterExtras.customerType();
+        if ("个人车主".equals(customerType) || "运营商".equals(customerType)
+            || "车企客户".equals(customerType) || "渠道商".equals(customerType)) {
+            sql.append(" AND EXISTS (SELECT 1 FROM customer_profile c WHERE c.id = p.customer_id AND c.customer_type = '")
+                .append(customerType).append("')");
+        }
+        String channel = BoardFilterExtras.channel();
+        if ("phone".equals(channel) || "400".equals(channel) || "miniprogram".equals(channel)
+            || "provider".equals(channel) || "wecom".equals(channel)) {
+            sql.append(" AND p.channel = '").append(channel).append("'");
+        }
+        String mark = BoardFilterExtras.mark();
+        if ("device_pending".equals(mark)) {
+            sql.append(" AND p.device_pending = 1");
+        } else if ("reopen".equals(mark)) {
+            sql.append(" AND p.ticket_kind = 'second_call'");
+        } else if ("compromise".equals(mark)) {
+            sql.append(" AND p.compromise_flag = 1");
+        } else if ("suspended".equals(mark)) {
+            sql.append(" AND (p.state = 'suspended' OR EXISTS (SELECT 1 FROM activity a WHERE a.problem_id = p.id AND a.action = 'suspend'))");
+        }
     }
 
     private static void appendBucket(StringBuilder sql, Map<String, Object> params) {

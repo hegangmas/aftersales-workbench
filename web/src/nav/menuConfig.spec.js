@@ -19,6 +19,7 @@ describe('menuConfig structure invariants (V1.2 left nav)', () => {
       'pool',
       'mine',
       'workbench',
+      'calls',
       'device',
       'knowledge'
     ])

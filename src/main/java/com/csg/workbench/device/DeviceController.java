@@ -28,9 +28,23 @@ public class DeviceController {
         return devices.lookup(query, failSource);
     }
 
+    @GetMapping("/api/devices/recent")
+    public List<Map<String, Object>> recentDevices() {
+        return devices.recentDevices();
+    }
+
     @GetMapping("/api/customers")
     public List<Map<String, Object>> customers() {
         return devices.listCustomers();
+    }
+
+    @GetMapping("/api/customers/projects")
+    public List<Map<String, Object>> projects(Authentication auth) {
+        com.csg.workbench.auth.Permissions.require(
+            com.csg.workbench.auth.Permissions.primaryRoleFromAuthorities(auth),
+            com.csg.workbench.auth.Permissions.PAGE_CUSTOMERS,
+            "只有管理员或调度可以查看项目台账");
+        return devices.listProjects();
     }
 
     @PostMapping("/api/customers")

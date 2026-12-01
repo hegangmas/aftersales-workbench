@@ -2,10 +2,12 @@
   <!-- 紧凑吸底动作条 -->
   <section v-if="!isTerminal" class="panel ws-sticky-actions">
     <div class="ws-action-row">
-      <button type="button" class="btn primary" :disabled="busy || !canProcess" @click="toggleTool('note')">保存跟进</button>
-      <button v-if="canAssignOthers" type="button" class="btn soft" :disabled="busy || (!canProcess && !unowned)" @click="toggleTool('assign')">{{ unowned ? '指派处理' : '转派处理' }}</button>
-      <button v-if="canDispatch" type="button" class="btn soft" :disabled="busy || problem.devicePending" @click="$emit('open-dispatch')">去派单（乐装）</button>
-      <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('remote')">挂起 / 快通道</button>
+      <button v-if="canDispatch" type="button" class="btn primary" :disabled="busy || problem.devicePending" @click="toggleTool('dispatch')">派单至智享乐装 · 需补 {{ evidenceGap.length }} 项凭证</button>
+      <button type="button" class="btn soft" :disabled="busy || !canProcess" @click="toggleTool('note')">写跟进</button>
+      <button v-if="canAssignOthers" type="button" class="btn soft" :disabled="busy || (!canProcess && !unowned)" @click="toggleTool('assign')">转派</button>
+      <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('suspend')">挂起</button>
+      <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('quick')">快通道结案</button>
+      <button v-if="canAssignOthers" type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('escalate')">SLA升级/妥协</button>
       <button v-if="canCancel" type="button" class="btn secondary" :disabled="busy" @click="toggleTool('cancel')">取消工单</button>
     </div>
 
@@ -33,36 +35,36 @@
         <button class="btn primary btn-sm" type="submit" :disabled="busy || !cancelReason.trim()">确认取消</button>
       </form>
 
-      <div v-else-if="activeTool === 'remote'">
-        <div v-if="missingRequiredLabels.length && !exemptChecked" class="gap-note" style="margin-bottom:10px;">
-          ⚠ 必传证据缺「{{ missingRequiredLabels.join('、') }}」，快通道结案已拦截。
-        </div>
-        <div v-if="missingRequiredLabels.length && canExempt" class="inset" style="margin-bottom:10px;">
-          <label class="sop-check">
-            <input v-model="exemptChecked" type="checkbox">
-            <span>特殊豁免必传证据（管理员/调度专属）</span>
-          </label>
-          <input
-            v-if="exemptChecked"
-            v-model="exemptReason"
-            class="text-input input-xs"
-            style="margin-top:6px;"
-            maxlength="500"
-            placeholder="请填写特殊豁免原因（必填，写入工单审计）"
-          >
-        </div>
-        <WorkflowExtras
-          :problem="problem"
-          :busy="busy"
-          :can-process="canProcess"
-          :field-in-progress="fieldInProgress"
-          :evidence-labels="evidenceLabels"
-          :close-blocked="closeBlocked"
-          @suspend="$emit('suspend', $event)"
-          @quick-close="onQuickClose"
-          @escalate="$emit('escalate', $event)"
-        />
-      </div>
+      <DispatchCredentialPanel
+        v-else-if="activeTool === 'dispatch'"
+        :problem="problem"
+        :busy="busy"
+        :gap="evidenceGap"
+        :can-exempt="canExempt"
+        @submit="$emit('dispatch-panel', $event)"
+      />
+
+      <form v-else-if="activeTool === 'quick'" class="stack-form" @submit.prevent="submitQuickPanel">
+        <label class="field-label" for="quick-record">问题处理记录</label>
+        <textarea id="quick-record" v-model="quickRecord" class="text-area" maxlength="1000" required placeholder="记录远程处理方式和恢复情况"></textarea>
+        <label class="field-label">是否闭环</label>
+        <label class="sop-check"><input v-model="quickClosed" type="checkbox"> <span>已闭环，直接结案</span></label>
+        <button class="btn primary btn-sm" type="submit" :disabled="busy || !quickRecord.trim()">{{ quickClosed ? '确认闭环' : '保存处理记录' }}</button>
+      </form>
+
+      <WorkflowExtras
+        v-else-if="activeTool === 'suspend' || activeTool === 'escalate'"
+        :mode="activeTool"
+        :problem="problem"
+        :busy="busy"
+        :can-process="canProcess"
+        :field-in-progress="fieldInProgress"
+        :evidence-labels="evidenceLabels"
+        :close-blocked="false"
+        @suspend="$emit('suspend', $event)"
+        @quick-close="onQuickClose"
+        @escalate="$emit('escalate', $event)"
+      />
     </div>
   </section>
 
@@ -110,6 +112,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import WorkflowExtras from '../WorkflowExtras.vue'
+import DispatchCredentialPanel from './DispatchCredentialPanel.vue'
+import { dispatchEvidenceGap } from '../../status'
 import { roleLabel } from '../../status'
 
 const props = defineProps({
@@ -145,6 +149,9 @@ const oldPartNo = ref(prefillOldPartNo())
 const acceptNote = ref('')
 const reopenReason = ref('')
 const cancelReason = ref('')
+const quickRecord = ref('')
+const quickClosed = ref(true)
+const evidenceGap = computed(() => dispatchEvidenceGap(props.problem))
 
 const canCancel = computed(() => ['pending_assign', 'suspended'].includes(props.problem.state) && (props.canAssignOthers || props.canProcess))
 
@@ -195,6 +202,20 @@ function submitAccept(approved) {
 function submitReopen() {
   emit('reopen-v11', reopenReason.value.trim())
   reopenReason.value = ''
+}
+
+function submitQuickPanel() {
+  if (quickClosed.value) {
+    emit('quick-close', {
+      note: quickRecord.value.trim(),
+      evidenceSource: 'platform',
+      evidence: quickRecord.value.trim(),
+      exemptReason: ''
+    })
+    return
+  }
+  updateDraft('note', quickRecord.value.trim())
+  emit('save-note')
 }
 
 function submitCancel() {

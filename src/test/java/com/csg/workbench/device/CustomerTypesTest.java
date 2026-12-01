@@ -19,5 +19,10 @@ class CustomerTypesTest {
         assertEquals(CustomerTypes.CHANNEL, CustomerTypes.canonical("渠道商"));
         assertEquals("", CustomerTypes.label("not-a-type"));
         assertThrows(ResponseStatusException.class, () -> CustomerTypes.canonical("not-a-type"));
+        assertEquals(30, CustomerTypes.slaMinutes("个人车主"));
+        assertEquals(120, CustomerTypes.slaMinutes("运营商"));
+        assertEquals(120, CustomerTypes.slaMinutes("enterprise"));
+        assertEquals(60, CustomerTypes.slaMinutes("oem"));
+        assertEquals(240, CustomerTypes.slaMinutes("渠道商"));
     }
 }

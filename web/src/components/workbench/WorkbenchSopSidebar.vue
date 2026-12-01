@@ -26,12 +26,15 @@
           </li>
         </ul>
       </details>
-      <div v-if="missingRequiredLabels.length" class="gap-note" style="margin-top:10px;">
-        ⚠ 必传证据缺「{{ missingRequiredLabels.join('、') }}」，验收闭环拦截中。
+      <div class="stage-note" style="margin-top:10px;">
+        派单凭证 {{ 2 - dispatchGap.length }}/2
+        <template v-if="dispatchGap.length">，还缺 {{ dispatchGap.join('、') }}</template>
       </div>
-      <div v-else class="stage-note" style="margin-top:10px;">
-        ✓ SOP 必传证据已齐备
-      </div>
+    </section>
+
+    <section class="panel">
+      <h3>通话录音</h3>
+      <p class="muted">已关联 {{ problem.callRecordCount || 0 }} 条。话机离线时先在工作手机补录，不同步中间号。</p>
     </section>
 
     <section class="panel">
@@ -52,7 +55,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { displayStatus, orderNumber } from '../../status'
+import { dispatchEvidenceGap, displayStatus, orderNumber } from '../../status'
 
 const props = defineProps({
   problem: { type: Object, required: true },
@@ -66,6 +69,7 @@ defineEmits(['open', 'go-device'])
 const checkedCustomer = ref([])
 const customerSteps = computed(() => (props.problem.sop?.customerSteps || []).slice(0, 3))
 const onsiteSteps = computed(() => props.problem.sop?.onsiteSteps || [])
+const dispatchGap = computed(() => dispatchEvidenceGap(props.problem))
 
 watch(() => props.problem.id, () => {
   checkedCustomer.value = []

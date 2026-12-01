@@ -507,6 +507,40 @@ public class CallBridgeRecordingService {
         return "application/octet-stream";
     }
 
+    public Map<String, Object> callCenter() {
+        List<Map<String, Object>> rows = mapper.recentCallLog();
+        int incoming = 0;
+        int outgoing = 0;
+        int missed = 0;
+        int duration = 0;
+        int counted = 0;
+        for (Map<String, Object> row : rows) {
+            String type = String.valueOf(row.get("callType"));
+            if ("outgoing".equals(type)) {
+                outgoing += 1;
+            } else if ("missed".equals(type)) {
+                missed += 1;
+            } else {
+                incoming += 1;
+            }
+            Object seconds = row.get("durationSec");
+            if (seconds instanceof Number) {
+                duration += ((Number) seconds).intValue();
+                counted += 1;
+            }
+            Object path = row.get("filePath");
+            row.put("hasRecording", Boolean.valueOf(path != null && !String.valueOf(path).trim().isEmpty()));
+            row.remove("filePath");
+        }
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("items", rows);
+        body.put("incoming", Integer.valueOf(incoming));
+        body.put("outgoing", Integer.valueOf(outgoing));
+        body.put("missed", Integer.valueOf(missed));
+        body.put("averageSeconds", Integer.valueOf(counted == 0 ? 0 : duration / counted));
+        return body;
+    }
+
     public static final class IngestResult {
         public long recordId;
         public String savedName;

@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { dueCallbacks, mineProblems, searchProblems } from '../api/workbench'
 
 export function emptyFilters() {
-  return { q: '', state: '', owner: '', kind: '', category: '', bucket: '' }
+  return { q: '', state: '', owner: '', kind: '', category: '', bucket: '', customerType: '', channel: '', mark: '' }
 }
 
 export function useBoardQueues(pageSize = 10) {

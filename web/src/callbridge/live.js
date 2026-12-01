@@ -10,9 +10,9 @@ export function shouldOpenRinging(previousKey, snapshot) {
 }
 
 export function connectionLabel(snapshot) {
-  if (!snapshot || !snapshot.bound) return '未绑定'
-  if (snapshot.device && snapshot.device.online) return '已连接'
-  return '未连接'
+  if (!snapshot || !snapshot.bound) return '话机未绑定'
+  if (snapshot.device && snapshot.device.online) return '话机已连接'
+  return '话机未连接'
 }
 
 export function batteryText(device) {

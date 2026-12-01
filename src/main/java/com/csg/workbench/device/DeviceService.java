@@ -203,6 +203,14 @@ public class DeviceService {
         return out;
     }
 
+    public List<Map<String, Object>> recentDevices() {
+        return devices.recentDevices();
+    }
+
+    public List<Map<String, Object>> listProjects() {
+        return devices.listProjects();
+    }
+
     public List<Map<String, Object>> listChangeRequests(String sn) {
         if (sn == null || sn.trim().isEmpty()) {
             return new ArrayList<Map<String, Object>>();
@@ -220,7 +228,7 @@ public class DeviceService {
             projectName == null ? "" : projectName.trim(),
             address == null ? "" : address.trim(),
             CustomerTypes.canonical(customerType),
-            slaMinutes <= 0 ? 120 : slaMinutes);
+            CustomerTypes.slaMinutes(customerType));
         if (sn != null && !sn.trim().isEmpty()) {
             devices.insertDevice(sn.trim(), customerId,
                 model == null || model.trim().isEmpty() ? "7kW交流桩" : model.trim(),
@@ -266,6 +274,9 @@ public class DeviceService {
         out.put("projectName", row.get("projectName"));
         out.put("customerType", row.get("customerType"));
         out.put("slaMinutes", row.get("slaMinutes"));
+        out.put("pileBrand", row.get("pileBrand"));
+        out.put("assemblyPartNo", row.get("assemblyPartNo"));
+        out.put("simNo", row.get("simNo"));
         out.put("model", row.get("model"));
         out.put("productType", row.get("productType"));
         out.put("manufacturedAt", mes.getManufacturedAt());

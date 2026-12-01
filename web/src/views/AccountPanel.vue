@@ -28,6 +28,27 @@
       <p v-if="notice" role="status" class="success-note">{{ notice }}</p>
     </section>
     <section class="panel">
+      <h2>角色与页面</h2>
+      <p v-if="matrixError" class="error">{{ matrixError }}</p>
+      <table v-else-if="matrix.pages" class="tickets">
+        <thead>
+          <tr>
+            <th>页面</th>
+            <th v-for="item in matrix.roles || []" :key="item.role">{{ item.label }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="page in matrix.pages" :key="page">
+            <td>{{ pageLabel(page) }}</td>
+            <td v-for="item in matrix.roles || []" :key="item.role">{{ item.pages && item.pages[page] ? '可见' : '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>数据范围</h3>
+      <p v-for="item in matrix.roles || []" :key="'scope-' + item.role">{{ item.label }}：{{ item.dataScope }}</p>
+      <h3>操作审计</h3>
+      <p v-if="!(matrix.audits || []).length" class="muted">暂无审计记录。</p>
+      <p v-for="row in matrix.audits || []" :key="row.source + row.createdAt + row.action">{{ row.source }} · {{ row.actor }} · {{ row.action }} · {{ row.target }}</p>
       <h2>账号列表</h2>
       <div v-for="item in accounts" :key="item.username" class="account-row">
         <span>{{ item.username }} · {{ roleLabel(item.role) }} · {{ item.enabled ? '启用' : '停用' }}</span>
@@ -54,7 +75,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { fetchPermissions } from '../api/workbench'
 import { roleLabel } from '../status'
 
 const props = defineProps({
@@ -74,6 +96,19 @@ const resetUser = ref('')
 const resetPassword = ref('')
 const showReset = ref(false)
 const resetSettled = ref(false)
+const matrix = ref({})
+const matrixError = ref('')
+const PAGE_LABELS = {
+  dispatch: '调度大屏', pool: '统一工单池', mine: '我的待办', workbench: '受理工作台',
+  calls: '通话中心', device: '设备档案', knowledge: '知识库',
+  'admin-customers': '客户与项目', 'admin-sop': 'SOP 与规则',
+  'admin-reports': '指标与报表', 'admin-accounts': '权限与配置'
+}
+function pageLabel(page) { return PAGE_LABELS[page] || page }
+onMounted(async () => {
+  try { matrix.value = await fetchPermissions() }
+  catch (err) { matrixError.value = err.message || '权限矩阵暂不可用' }
+})
 
 function linkError(input, shown) {
   const errorId = input.dataset.error

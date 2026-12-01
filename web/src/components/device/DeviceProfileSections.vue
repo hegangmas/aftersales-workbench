@@ -268,8 +268,16 @@
           <dd class="desc-grid__value">{{ textOrDash(device.extendedWarranty) }}</dd>
         </div>
         <div class="kv-item">
-          <dt class="desc-grid__label">所属项目编号</dt>
+          <dt class="desc-grid__label">项目令号</dt>
           <dd class="desc-grid__value mono">{{ textOrDash(device.projectCode) }}</dd>
+        </div>
+        <div class="kv-item">
+          <dt class="desc-grid__label">整装料号</dt>
+          <dd class="desc-grid__value mono">{{ textOrDash(device.assemblyPartNo) }}</dd>
+        </div>
+        <div class="kv-item">
+          <dt class="desc-grid__label">SIM</dt>
+          <dd class="desc-grid__value mono">{{ textOrDash(device.simNo) }}<template v-if="device.simExpiresAt"> · 至 {{ device.simExpiresAt }}</template></dd>
         </div>
         <div class="kv-item">
           <dt class="desc-grid__label">项目名称</dt>

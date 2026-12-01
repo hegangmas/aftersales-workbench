@@ -133,7 +133,7 @@ public class ProblemService {
         id = resolveReference(id);
         Map<String, Object> problem = requireProblem(id);
         // A2：工程师仅可查看本人负责的工单（数据域隔离在接口层）
-        if ("engineer".equals(currentRole())) {
+        if ("engineer".equals(currentRole()) || "engineer".equals(com.csg.workbench.auth.ViewRole.narrowingRole())) {
             String owner = problem.get("owner") == null ? "" : String.valueOf(problem.get("owner"));
             if (!actor().equals(owner)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "工程师仅可查看本人负责的工单");
@@ -147,6 +147,7 @@ public class ProblemService {
         List<Map<String, Object>> activities = mapper.listActivities(id);
         problem.put("activities", activities);
         problem.putAll(HandleCounter.summarize(activities));
+        problem.put("suspendCount", Integer.valueOf(SuspendCounter.count(activities)));
         List<Map<String, Object>> ownershipEvents = mapper.ownershipEvents(id);
         problem.put("ownershipEvents", ownershipEvents);
         problem.put("evidences", mapper.listEvidences(id));
@@ -160,10 +161,13 @@ public class ProblemService {
         if (sn != null && !sn.isEmpty()) {
             problem.put("lastRepairSummary", mapper.findLastRepairBySn(sn, id));
             problem.put("openRelatedTickets", mapper.findOpenBySn(sn, id));
+            problem.put("samePileCount", Integer.valueOf(mapper.countBySn(sn)));
         } else {
             problem.put("lastRepairSummary", null);
             problem.put("openRelatedTickets", Collections.emptyList());
+            problem.put("samePileCount", Integer.valueOf(0));
         }
+        problem.put("callRecordCount", Integer.valueOf(mapper.countCallDrafts(id)));
         problem.put("dispatchToAcceptSeconds", computeDispatchToAcceptSeconds(problem.get("createdAt"), problem.get("acceptedAt")));
         problem.put("handoffSummary", buildHandoffSummary(problem, ownershipEvents, activities));
         return problem;
@@ -200,6 +204,12 @@ public class ProblemService {
 
     public Map<String, Object> board(String state, String owner, String category, String kind,
                                     String query, String cursor, int limit, String bucket) {
+        return board(state, owner, category, kind, query, cursor, limit, bucket, null, null, null);
+    }
+
+    public Map<String, Object> board(String state, String owner, String category, String kind,
+                                    String query, String cursor, int limit, String bucket,
+                                    String customerType, String channel, String mark) {
         int size = pageSize(limit);
         String bucketFilter = normalizeToken(bucket, BUCKETS, "问题单状态无效");
         String stateFilter = normalizeToken(state, STATES, "问题单状态无效");
@@ -216,7 +226,7 @@ public class ProblemService {
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "负责人筛选无效");
         }
-        if ("engineer".equals(currentRole())) {
+        if ("engineer".equals(currentRole()) || "engineer".equals(com.csg.workbench.auth.ViewRole.narrowingRole())) {
             ownerMode = "user";
             ownerValue = actor();
         }
@@ -255,8 +265,17 @@ public class ProblemService {
             }
             cursorId = parts[2];
         }
-        List<Map<String, Object>> rows = mapper.boardPage(stateFilter, ownerMode, ownerValue, categoryFilter,
-            kindFilter, bucketFilter, like, number, cursorAt, cursorId, cursorPaged ? Boolean.TRUE : null, cursorSla, size + 1);
+        BoardFilterExtras.set(customerType, channel, mark);
+        List<Map<String, Object>> rows;
+        int totalCount;
+        try {
+            rows = mapper.boardPage(stateFilter, ownerMode, ownerValue, categoryFilter,
+                kindFilter, bucketFilter, like, number, cursorAt, cursorId, cursorPaged ? Boolean.TRUE : null, cursorSla, size + 1);
+            totalCount = mapper.boardCount(stateFilter, ownerMode, ownerValue,
+                categoryFilter, kindFilter, bucketFilter, like, number);
+        } finally {
+            BoardFilterExtras.clear();
+        }
         Map<String, Object> body = page(rows, size, "updatedAt", "id");
         if (rows.size() > size) {
             Map<String, Object> last = rows.get(size - 1);
@@ -264,8 +283,7 @@ public class ProblemService {
             String slaKey = lastSla == null ? "-" : String.valueOf(lastSla).replace(' ', 'T');
             body.put("nextCursor", slaKey + "|" + String.valueOf(last.get("updatedAt")).replace(' ', 'T') + "|" + last.get("id"));
         }
-        body.put("total", Integer.valueOf(mapper.boardCount(stateFilter, ownerMode, ownerValue,
-            categoryFilter, kindFilter, bucketFilter, like, number)));
+        body.put("total", Integer.valueOf(totalCount));
         body.put("categories", mapper.categories());
         body.put("summary", summary());
         return body;
@@ -305,6 +323,13 @@ public class ProblemService {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         String actor = actor();
         Map<String, Object> summary = new LinkedHashMap<String, Object>();
+        Map<String, Object> month = mapper.monthlySummary(now);
+        int slaOverdue = 0;
+        if (month != null && month.get("slaOverdueCount") instanceof Number) {
+            slaOverdue = ((Number) month.get("slaOverdueCount")).intValue();
+        }
+        summary.put("slaOverdueCount", Integer.valueOf(slaOverdue));
+        summary.put("overdueDefinition", "未闭环且 SLA 已到期");
         summary.put("total", Integer.valueOf(countOf(counts, "total")));
         summary.put("due", Integer.valueOf(mapper.dueCount(now, 0, actor)));
         summary.put("dueMine", Integer.valueOf(mapper.dueCount(now, 1, actor)));

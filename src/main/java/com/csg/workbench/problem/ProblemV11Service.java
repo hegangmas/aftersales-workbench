@@ -4,10 +4,12 @@ import com.csg.workbench.account.AccountMapper;
 import com.csg.workbench.account.AccountService;
 import com.csg.workbench.auth.Permissions;
 import com.csg.workbench.device.DeviceService;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,7 +47,7 @@ public class ProblemV11Service {
     private static final Set<String> DISPOSALS = new HashSet<String>(Arrays.asList("remote", "part", "replace", "onsite"));
     private static final Set<String> ESCALATION_LEVELS = new HashSet<String>(Arrays.asList("none", "l2", "expert"));
     private static final Set<String> EVIDENCE_TYPES = new HashSet<String>(Arrays.asList(
-        "photo", "video", "timestamp_log", "site_compare", "swap_test", "platform_data"));
+        "photo", "video", "timestamp_log", "site_compare", "swap_test", "platform_data", "nameplate"));
     private static final Set<String> EVIDENCE_SOURCES = new HashSet<String>(Arrays.asList(
         "agent", "sms", "miniprogram", "field"));
     private static final Map<String, Integer> FIELD_ORDER_RANK = buildFieldRank();
@@ -208,6 +210,67 @@ public class ProblemV11Service {
         mapper.insertActivity(id, actor(), "dispatch",
             "派单至智享乐装（单号：" + externalNo + "，项目：" + projectCode.trim() + "，索赔：" + (isClaim ? "是" : "否") + "，返厂：" + (returnToFactory ? "是" : "否") + "）");
         return CollectionsMap("externalNo", externalNo);
+    }
+
+    @Transactional
+    public Map<String, String> dispatchPanel(String id, DispatchGate.DispatchFields fields, String projectCode,
+                                             LocalDateTime appointmentAt, String spareParts, String remark,
+                                             boolean syncRecording, String exemptReason, int expectedVersion,
+                                             String requestId) {
+        List<String> missing = DispatchGate.missingFields(fields);
+        if (!missing.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "派单前必填未齐：" + join(missing));
+        }
+        String cleanExempt = blankToNull(exemptReason);
+        if (cleanExempt != null) {
+            requirePermission(Permissions.ACTION_EVIDENCE_EXEMPT, "仅管理员或调度可豁免必传凭证");
+        } else {
+            List<String> types = new ArrayList<String>();
+            for (Map<String, Object> row : mapper.listEvidences(id)) {
+                if (row.get("evidenceType") != null) {
+                    types.add(String.valueOf(row.get("evidenceType")));
+                }
+            }
+            List<String> evidenceGap = DispatchGate.missingEvidence(types);
+            if (!evidenceGap.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "必传凭证未补齐：" + join(evidenceGap));
+            }
+        }
+        boolean claim = fields.claimFlag == 1;
+        boolean returns = "return_factory".equals(fields.handleMethod) || fields.oldReturn == 1;
+        Map<String, String> result = dispatchToLezhuang(id, claim, returns,
+            projectCode, appointmentAt, "", expectedVersion, requestId);
+        if ("replayed".equals(result.get("status"))) {
+            return result;
+        }
+        String externalNo = result.get("externalNo") == null ? "" : result.get("externalNo");
+        String snapshot;
+        try {
+            Map<String, Object> body = new LinkedHashMap<String, Object>();
+            body.put("orderType", fields.orderType);
+            body.put("orderSource", fields.orderSource);
+            body.put("netId", fields.netId);
+            body.put("serviceCategory", fields.serviceCategory);
+            body.put("serviceContent", fields.serviceContent);
+            body.put("handleMethod", fields.handleMethod);
+            body.put("keyOrder", Integer.valueOf(fields.keyOrder));
+            body.put("claimFlag", Integer.valueOf(fields.claimFlag));
+            body.put("claimNo", fields.claimNo == null ? "" : fields.claimNo);
+            body.put("extWarranty", Integer.valueOf(fields.extWarranty));
+            body.put("oldReturn", Integer.valueOf(fields.oldReturn));
+            body.put("shipMethod", fields.shipMethod);
+            body.put("spareParts", spareParts == null ? "" : spareParts);
+            body.put("remark", remark == null ? "" : remark);
+            snapshot = json.writeValueAsString(body);
+        } catch (JsonProcessingException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "派单快照无法保存");
+        }
+        mapper.insertDispatchSnapshot(id, externalNo, fields.orderType, fields.orderSource, fields.netId.trim(),
+            fields.serviceCategory, fields.serviceContent, fields.handleMethod, fields.keyOrder, fields.claimFlag,
+            fields.claimNo == null ? "" : fields.claimNo.trim(), fields.extWarranty, fields.oldReturn, fields.shipMethod,
+            appointmentAt, spareParts == null ? "" : spareParts.trim(), remark == null ? "" : remark.trim(),
+            syncRecording ? 1 : 0, cleanExempt == null ? "" : cleanExempt, snapshot, actor());
+        return result;
     }
 
     @Transactional
@@ -685,7 +748,10 @@ public class ProblemV11Service {
         report.put("compromiseRate", total == 0 ? "0.0%" : String.format("%.1f%%", compromise * 100.0 / total));
         report.put("devicePendingCount", Integer.valueOf(num(stats.get("devicePendingCount"))));
         report.put("slaOverdueCount", Integer.valueOf(overdue));
+        report.put("overdueDefinition", "未闭环且 SLA 已到期");
         report.put("urgeAndComplaintSimulated", Integer.valueOf(num(stats.get("escalatedCount"))));
+        report.put("byCustomerType", mapper.ticketsByCustomerType(now));
+        report.put("trend", mapper.ticketTrend(now, now.minusDays(6).withHour(0).withMinute(0).withSecond(0).withNano(0)));
         return report;
     }
 
@@ -766,9 +832,21 @@ public class ProblemV11Service {
         }
     }
 
+    private static String join(List<String> items) {
+        StringBuilder text = new StringBuilder();
+        for (String item : items) {
+            if (text.length() > 0) {
+                text.append("、");
+            }
+            text.append(item);
+        }
+        return text.toString();
+    }
+
     private static String evidenceLabel(String type) {
         switch (type) {
             case "photo": return "现场照片";
+            case "nameplate": return "桩体铭牌";
             case "video": return "短视频/录屏";
             case "timestamp_log": return "故障时点/日志";
             case "site_compare": return "同站对照";

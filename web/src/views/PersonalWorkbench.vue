@@ -8,6 +8,7 @@
     @link="$emit('link', $event)"
     @field-result="$emit('field-result', $event)"
     @dispatch-v11="$emit('dispatch-v11', $event)"
+    @dispatch-panel="$emit('dispatch-panel', $event)"
     @lz-callback="$emit('lz-callback', $event)"
     @back="dispatchMode = false"
   />
@@ -29,6 +30,7 @@
       <h2>受理工作台</h2>
       <span class="tk-no mono">{{ number }}</span>
       <span class="mini-tag info handle-capsule" :title="handleTitle">第 {{ handleCount }} 次</span>
+      <span class="muted">同桩历史 {{ problem.samePileCount || 0 }} · 通话记录 {{ problem.callRecordCount || 0 }}</span>
       <span class="status" :class="currentStatus.tone"><i></i>{{ currentStatus.label }}</span>
       <span class="mini-tag" :class="mark.tone">{{ mark.label }}</span>
       <button
@@ -68,9 +70,13 @@
             <span class="mini-tag info mono">{{ problem.device || '待补SN' }}</span>
             <span class="muted">{{ device?.model || '—' }}</span>
           </div>
+          <p v-if="(problem.openRelatedTickets || []).length" class="stage-note">同桩还有 {{ problem.openRelatedTickets.length }} 张未闭环工单。</p>
 
           <dl class="ws-kv">
             <dt>安装日期</dt><dd>{{ device?.installedAt || '—' }}</dd>
+            <dt>项目令号</dt><dd>{{ device?.projectCode || problem.projectCode || '—' }}</dd>
+            <dt>整装料号</dt><dd>{{ device?.assemblyPartNo || '—' }}</dd>
+            <dt>SIM</dt><dd>{{ device?.simNo || '—' }}<span v-if="device?.simExpiresAt" class="muted"> · 至 {{ device.simExpiresAt }}</span></dd>
             <dt>质保状态</dt>
             <dd>
               {{ device?.warrantyStatus || '—' }}
@@ -179,8 +185,9 @@
                 <button v-if="canProcess" type="button" class="pencil-btn" title="修改紧急度" @click="startTicketEdit('urgency')">✎</button>
               </template>
             </dd>
-            <dt>SLA 剩余</dt>
+            <dt>SLA</dt>
             <dd>
+              <span>{{ device?.slaMinutes || problem.slaMinutes || '—' }} 分钟</span>
               <span v-if="sla" class="mini-tag" :class="sla.overdue ? 'danger' : (sla.unaccepted ? 'neutral' : 'warn')">{{ sla.text }}</span>
               <span v-else class="muted">已完结</span>
             </dd>
@@ -295,7 +302,7 @@ const emit = defineEmits([
   'back', 'open', 'claim', 'save-note', 'save-schedule', 'begin-callback', 'save-outcome',
   'handoff', 'withdraw', 'link', 'field-result', 'suspend', 'quick-close', 'escalate',
   'add-evidence', 'assess', 'go-device', 'go-knowledge', 'update-fields',
-  'bind-device', 'assign-v11', 'dispatch-v11', 'lz-callback', 'accept-v11', 'reopen-v11', 'cancel-v11'
+  'bind-device', 'assign-v11', 'dispatch-v11', 'dispatch-panel', 'lz-callback', 'accept-v11', 'reopen-v11', 'cancel-v11'
 ])
 
 const dispatchMode = ref(false)

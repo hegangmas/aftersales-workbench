@@ -3,10 +3,12 @@ import {
   SOP_CATEGORIES,
   buildEightStepProgress,
   customerTypeLabel,
+  dispatchEvidenceGap,
   formatElapsedSeconds,
   slaDurationLabel,
   slaPresentation,
   summarizeHandleCount,
+  suspendCountOf,
   summaryStamp,
   ticketKindLabel,
   ticketMark,
@@ -137,5 +139,12 @@ describe('status.js V1.2 business rules', () => {
       activities: [{ action: 'lezhuang_callback', createdAt: '2026-11-29T10:10:00' }]
     })
     expect(callbackAcceptedOnly.steps[6].time).toBe('—')
+  })
+
+  it('gates dispatch evidence and counts holds', () => {
+    expect(dispatchEvidenceGap({ evidences: [] })).toEqual(['现场照片', '桩体铭牌'])
+    expect(dispatchEvidenceGap({ evidences: [{ evidenceType: 'photo' }, { evidenceType: 'site_compare' }] })).toEqual([])
+    expect(suspendCountOf({ suspendCount: 3 })).toBe(3)
+    expect(suspendCountOf({ activities: [{ action: 'suspend' }, { action: 'suspend' }, { action: 'followup' }] })).toBe(2)
   })
 })

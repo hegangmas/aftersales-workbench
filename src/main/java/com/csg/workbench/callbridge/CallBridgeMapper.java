@@ -104,6 +104,15 @@ public interface CallBridgeMapper {
         + "WHERE device_id = #{deviceId} ORDER BY id DESC LIMIT 20")
     List<Map<String, Object>> recentByDevice(@Param("deviceId") String deviceId);
 
+    @Select("SELECT r.id, r.device_id AS deviceId, r.phone, r.call_type AS callType, r.duration_sec AS durationSec, "
+        + "r.file_name AS fileName, r.file_path AS filePath, r.created_at AS createdAt, "
+        + "d.problem_id AS problemId, p.ticket_no AS ticketNo "
+        + "FROM work_phone_call_record r "
+        + "LEFT JOIN work_phone_draft d ON d.call_record_id = r.id "
+        + "LEFT JOIN problem p ON p.id = d.problem_id "
+        + "ORDER BY r.id DESC LIMIT 100")
+    List<Map<String, Object>> recentCallLog();
+
     @Select("SELECT id, ticket_no AS ticketNo, title, state FROM problem p "
         + "WHERE p.state NOT IN ('closed', 'cancelled', 'resolved') AND ("
         + "p.customer_id IN (SELECT id FROM customer_profile WHERE phone = #{phone}) "
