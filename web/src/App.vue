@@ -9,7 +9,9 @@
     <TopNav
       ref="topNav"
       v-model:agent-status="agentStatus"
-      :account="account" :due-count="dueCount"
+      :account="account" :due-count="dueCount" :view-role="viewRole"
+      :view-options="viewRoleChoices(role)"
+      @update:view-role="changeViewRole"
       @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
       @navigate="showNav" @open-due="openDue"
       @save-duty="saveDutyStatus" @sign-out="signOut"
@@ -18,7 +20,7 @@
 
     <div class="v12-layout">
       <SideNav
-        :role="role" :view="view" :collapsed="sidebarCollapsed"
+        :role="viewRole || role" :view="view" :collapsed="sidebarCollapsed"
         @select="showNav" @open-workbench="openWorkbenchTab"
         @open-admin="showAdmin" @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
       />
@@ -46,23 +48,24 @@
             @quick-close="quickCloseTicket" @escalate="escalateTicket" @add-evidence="saveEvidence"
             @assess="saveAssessment" @update-fields="updateFields"
             @go-device="jumpToDevice" @go-knowledge="showNav('knowledge')"
-            @bind-device="bindDevice" @assign-v11="assignV11" @dispatch-v11="dispatchV11"
+            @bind-device="bindDevice" @assign-v11="assignV11" @dispatch-v11="dispatchV11" @dispatch-panel="submitDispatchPanel"
             @lz-callback="lzCallbackV11" @accept-v11="acceptV11" @reopen-v11="reopenV11"
             @cancel-v11="cancelV11"
           />
-          <section v-else class="panel">
-            <h2>售后受理工作台</h2>
-            <p class="muted">当前尚未打开工单。请从待办或工单列表选择工单进入处理，或前往「设备档案」查桩建单。</p>
-            <div class="quick-bar" style="border:0;padding-top:0;">
-              <button class="btn primary" type="button" @click="backToHomeList">前往我的工单</button>
-              <button v-if="canSee(role, 'device')" class="btn secondary" type="button" @click="showNav('device')">查设备建单</button>
-            </div>
-          </section>
+          <WorkbenchLanding
+            v-else
+            :recent="boardItems"
+            :can-search-device="canSee(viewRole || role, 'device')"
+            @open="openProblem"
+            @search-device="jumpToDevice"
+          />
         </template>
 
         <!-- 调度大屏 -->
+        <CallCenterView v-else-if="view === 'calls' && canSee(viewRole || role, 'calls')" @open="openProblem" />
+
         <DispatchDashboard
-          v-else-if="view === 'dispatch' && canSee(role, 'dispatch')"
+          v-else-if="view === 'dispatch' && canSee(viewRole || role, 'dispatch')"
           :items="boardItems" :summary="summary" :assignees="assignees" :busy="busy"
           @open="openProblem" @open-board="openPoolWithBucket"
           @claim="claimFromDispatch" @force-distribute="runForceDistribute"
@@ -70,7 +73,7 @@
 
         <!-- 统一工单池 / 坐席全量只读查询 -->
         <ProblemBoard
-          v-else-if="view === 'pool' && canSee(role, 'pool')"
+          v-else-if="view === 'pool' && canSee(viewRole || role, 'pool')"
           :items="boardItems" :total="boardTotal" :page="boardPage" :page-size="pageSize"
           :has-next="boardHasNext" :busy="busy" :readonly="poolReadonly" :filters="boardFilters"
           :summary="summary" :categories="boardCategories" :assignees="assignees"
@@ -79,7 +82,7 @@
 
         <!-- 我的待办（工程师采用 A3 专属首屏） -->
         <EngineerHome
-          v-else-if="view === 'mine' && role === 'engineer'"
+          v-else-if="view === 'mine' && (viewRole || role) === 'engineer'"
           :items="mineItems" :busy="busy"
           @open="openProblem" @accept="claimRow"
         />
@@ -161,13 +164,16 @@ import CallBridgeShell from './components/callbridge/CallBridgeShell.vue'
 import SampleDataBanner from './components/SampleDataBanner.vue'
 import LoginScreen from './components/LoginScreen.vue'
 import QueueList from './components/QueueList.vue'
+import WorkbenchLanding from './components/workbench/WorkbenchLanding.vue'
+import CallCenterView from './views/CallCenterView.vue'
 import SideNav from './components/layout/SideNav.vue'
 import TopNav from './components/layout/TopNav.vue'
 import { useAppRoute } from './composables/useAppRoute'
 import { emptyFilters, useBoardQueues } from './composables/useBoardQueues'
 import { useProblemActions } from './composables/useProblemActions'
 import { useProblemDraft } from './composables/useProblemDraft'
-import { canSee } from './nav/menuConfig'
+import { canSee, defaultViewForRole } from './nav/menuConfig'
+import { setActiveViewRole, viewRoleChoices } from './nav/viewRole'
 import {
   assignableAccounts, changePassword, createAccount, currentAccount,
   fetchMonthlyReport, listAccounts, listCustomers, loadProblem, login, logout,
@@ -232,6 +238,11 @@ const {
 } = useProblemDraft({ canHandle, unowned, account, assignees })
 
 const role = computed(() => account.value?.role)
+const viewRole = ref('')
+watch(role, next => {
+  viewRole.value = next || ''
+  setActiveViewRole('')
+}, { immediate: true })
 const poolReadonly = computed(() => !['admin', 'dispatcher', 'quality'].includes(role.value))
 const dueCount = computed(() => (summary.value ? Number(summary.value.due || 0) : 0))
 const fieldInProgress = computed(() => problem.value?.fieldOrders?.some(item => ['linked', 'in_progress', 'dispatched', 'accepted', 'arrived'].includes(item.state)))
@@ -268,12 +279,18 @@ const {
   openWorkbenchTab, openPoolWithBucket,
   showNav, showAdmin, jumpToDevice, openDue, backToHomeList
 } = useAppRoute({
-  account, role, problem, boardItems, boardFilters, boardCursors, boardPage, dueScope,
+  account, role, navRole: viewRole, problem, boardItems, boardFilters, boardCursors, boardPage, dueScope,
   run, closeMenus, loadBoard, loadMine, loadDue,
   loadCustomersList, loadMonthlyReport, loadAccounts, refreshAssignees,
   showProblem: (id, options) => showProblem(id, options),
   openProblem: id => openProblem(id)
 })
+
+function changeViewRole(next) {
+  viewRole.value = next
+  setActiveViewRole(next && next !== role.value ? next : '')
+  showNav(defaultViewForRole(next))
+}
 
 function refreshQueues() { return refreshBoardQueues(view.value === 'mine' ? 'mine' : 'board') }
 
@@ -296,7 +313,7 @@ function openProblem(id) {
 }
 
 const {
-  claim, bindDevice, assignV11, dispatchV11, lzCallbackV11, acceptV11, cancelV11, reopenV11, updateFields,
+  claim, bindDevice, assignV11, dispatchV11, submitDispatchPanel, lzCallbackV11, acceptV11, cancelV11, reopenV11, updateFields,
   saveNote, handoff, saveSchedule, saveOutcome, withdrawDispatch, saveFieldLink,
   saveFieldResult, suspendTicket, quickCloseTicket, escalateTicket, saveEvidence,
   saveAssessment, claimRow, claimFromDispatch, runForceDistribute

@@ -41,8 +41,12 @@
     <!-- 空状态引导 -->
     <section v-if="!device && !searching" class="panel empty-guide">
       <div class="badge badge--brand empty-guide-badge">设备档案</div>
-      <h2>输入桩 SN、手机号或项目编号开始查桩</h2>
-      <p>支持按 4 源并行聚合查询基本信息、生产与安装、历史报修、历史维修、质保结算及关联工单，并一键带入设备档案建单。</p>
+      <h2>最近桩</h2>
+      <p>还没搜索时先看最近更新的桩。点开后进入基础信息、安装、历史报修。</p>
+      <button v-for="item in recentPiles" :key="item.sn" class="btn secondary" type="button" @click="query = item.sn; runSearch()">
+        {{ item.sn }} · {{ item.customerName || '未关联客户' }} · {{ item.customerType || '未分类' }}
+      </button>
+      <p v-if="!recentPiles.length" class="muted">还没有可展示的桩。</p>
     </section>
 
     <!-- 同一张设备档案页，严格按 6 段纵向排列 -->
@@ -87,8 +91,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { createProblemV11, lookupDevice } from '../api/workbench'
+import { computed, onMounted, ref, watch } from 'vue'
+import { createProblemV11, fetchRecentDevices, lookupDevice } from '../api/workbench'
 import DeviceAuditRequestBar from '../components/device/DeviceAuditRequestBar.vue'
 import DeviceCreateModal from '../components/device/DeviceCreateModal.vue'
 import DeviceProfileSections from '../components/device/DeviceProfileSections.vue'
@@ -107,6 +111,10 @@ const emit = defineEmits(['open', 'created'])
 const CLOSED_STATES = new Set(['closed', 'cancelled', 'resolved', 'answered', 'referred'])
 
 const query = ref('')
+const recentPiles = ref([])
+onMounted(async () => {
+  try { recentPiles.value = await fetchRecentDevices() } catch (err) { recentPiles.value = [] }
+})
 const lastSearchedQuery = ref('')
 const failSource = ref('')
 const device = ref(null)

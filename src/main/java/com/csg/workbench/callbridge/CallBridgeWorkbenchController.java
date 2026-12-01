@@ -55,6 +55,12 @@ public class CallBridgeWorkbenchController {
         return body;
     }
 
+    @GetMapping("/api/callbridge/calls")
+    public Map<String, Object> calls(Authentication auth) {
+        requireInternal(auth);
+        return recordings.callCenter();
+    }
+
     @GetMapping("/api/callbridge/drafts")
     public Map<String, Object> drafts(Authentication auth) {
         requireInternal(auth);

@@ -51,6 +51,27 @@ public class ProblemV11Controller {
             req.projectCode, req.appointmentAt, req.photoNames, req.expectedVersion.intValue(), requestId);
     }
 
+    @PostMapping("/api/v11/problems/{id}/dispatch-panel")
+    public Map<String, String> dispatchPanel(@PathVariable String id, @RequestHeader("Idempotency-Key") String requestId,
+                                             @Valid @RequestBody DispatchPanelRequest req) {
+        DispatchGate.DispatchFields fields = new DispatchGate.DispatchFields();
+        fields.orderType = req.orderType;
+        fields.orderSource = req.orderSource;
+        fields.netId = req.netId;
+        fields.serviceCategory = req.serviceCategory;
+        fields.serviceContent = req.serviceContent;
+        fields.handleMethod = req.handleMethod;
+        fields.keyOrder = req.keyOrder == null ? 0 : req.keyOrder.intValue();
+        fields.claimFlag = req.claimFlag == null ? 0 : req.claimFlag.intValue();
+        fields.claimNo = req.claimNo;
+        fields.extWarranty = req.extWarranty == null ? 0 : req.extWarranty.intValue();
+        fields.oldReturn = req.oldReturn == null ? 0 : req.oldReturn.intValue();
+        fields.shipMethod = req.shipMethod;
+        return v11.dispatchPanel(id, fields, req.projectCode, req.appointmentAt, req.spareParts, req.remark,
+            req.syncRecording == null || Boolean.TRUE.equals(req.syncRecording), req.exemptReason,
+            req.expectedVersion.intValue(), requestId);
+    }
+
     @PostMapping("/api/v11/problems/{id}/lezhuang-callback")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void lezhuangCallback(@PathVariable String id, @RequestHeader("Idempotency-Key") String requestId,
@@ -121,6 +142,27 @@ public class ProblemV11Controller {
 
     public static class AssignRequest extends ProblemController.Versioned {
         public String target;
+    }
+
+    public static class DispatchPanelRequest extends ProblemController.Versioned {
+        public String orderType;
+        public String orderSource;
+        public String netId;
+        public String serviceCategory;
+        public String serviceContent;
+        public String handleMethod;
+        public Integer keyOrder;
+        public Integer claimFlag;
+        public String claimNo;
+        public Integer extWarranty;
+        public Integer oldReturn;
+        public String shipMethod;
+        public String projectCode;
+        public LocalDateTime appointmentAt;
+        public String spareParts;
+        public String remark;
+        public Boolean syncRecording;
+        public String exemptReason;
     }
 
     public static class DispatchRequest extends ProblemController.Versioned {

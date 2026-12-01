@@ -1,6 +1,6 @@
 <template>
   <section v-if="canProcess" class="workflow-extras">
-    <details v-if="nonFieldStage" class="action-block extra-panel">
+    <details v-if="nonFieldStage && (mode === 'all' || mode === 'suspend')" class="action-block extra-panel" :open="mode === 'suspend'">
       <summary class="extra-summary">挂起与回池</summary>
       <form class="stack-form extra-body" @submit.prevent="submitSuspend">
         <label class="field-label" for="suspend-reason">挂起原因</label>
@@ -23,7 +23,7 @@
       </form>
     </details>
 
-    <details v-if="canQuickClose" class="action-block extra-panel">
+    <details v-if="canQuickClose && (mode === 'all' || mode === 'quick')" class="action-block extra-panel" :open="mode === 'quick'">
       <summary class="extra-summary">简单工单快通道</summary>
       <form class="stack-form extra-body" @submit.prevent="submitQuickClose">
         <p class="stage-note">适用于远程重启/指导恢复且无需换件、换装或上门的工单。</p>
@@ -40,13 +40,13 @@
         <label class="field-label" for="qc-evidence">完结依据</label>
         <input id="qc-evidence" v-model="qcEvidence" class="text-input" maxlength="1000" placeholder="例如：平台显示已正常开始充电" required>
 
-        <button class="btn primary" type="submit" :disabled="busy || closeBlocked || !qcNote.trim() || !qcSource || !qcEvidence.trim()">
-          {{ closeBlocked ? '缺必传证据，不可结案' : '快通道直接结案' }}
+        <button class="btn primary" type="submit" :disabled="busy || (mode !== 'quick' && closeBlocked) || !qcNote.trim() || !qcSource || !qcEvidence.trim()">
+          {{ mode !== 'quick' && closeBlocked ? '缺必传证据，不可结案' : '确认闭环' }}
         </button>
       </form>
     </details>
 
-    <details class="action-block extra-panel">
+    <details v-if="mode === 'all' || mode === 'escalate'" class="action-block extra-panel" :open="mode === 'escalate'">
       <summary class="extra-summary">SLA 升级与妥协工单旁路</summary>
       <form class="stack-form extra-body" @submit.prevent="submitEscalate">
         <p v-if="currentEscalateText" class="stage-note">当前标记：{{ currentEscalateText }}</p>
@@ -78,6 +78,7 @@ import { escalationLabel, suspendLabel } from '../status'
 
 const props = defineProps({
   problem: { type: Object, required: true },
+  mode: { type: String, default: 'all' },
   canProcess: Boolean,
   busy: Boolean,
   closeBlocked: Boolean,

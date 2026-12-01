@@ -38,6 +38,16 @@
         </button>
 
         <select
+          v-if="viewOptions.length > 1"
+          :value="viewRole"
+          class="agent-status-select"
+          aria-label="视角"
+          @change="$emit('update:viewRole', $event.target.value)"
+        >
+          <option v-for="item in viewOptions" :key="item.value" :value="item.value">{{ item.label }}视角</option>
+        </select>
+
+        <select
           v-if="canSee(role, 'duty-status')"
           :value="agentStatus"
           class="agent-status-select"
@@ -76,7 +86,9 @@ import { initial, roleLabel } from '../../status'
 const props = defineProps({
   account: { type: Object, required: true },
   dueCount: { type: Number, default: 0 },
-  agentStatus: { type: String, default: 'ready' }
+  agentStatus: { type: String, default: 'ready' },
+  viewRole: { type: String, default: '' },
+  viewOptions: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits([
@@ -85,7 +97,8 @@ const emit = defineEmits([
   'open-due',
   'update:agentStatus',
   'save-duty',
-  'sign-out'
+  'sign-out',
+  'update:viewRole'
 ])
 
 const userMenuOpen = ref(false)

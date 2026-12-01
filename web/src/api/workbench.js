@@ -33,6 +33,9 @@ function requestKey() {
 
 async function request(path, body, key) {
   const headers = body === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': await csrf() }
+  const { currentViewHeader } = await import('../nav/viewRole')
+  const viewRole = currentViewHeader()
+  if (viewRole) headers['X-Workbench-View'] = viewRole
   if (key) headers['Idempotency-Key'] = key
   const options = body === undefined ? {} : {
     method: 'POST',
@@ -71,6 +74,11 @@ export const fetchProfileAudit = customerId => request('/devices/profile-audit?c
 export const submitDeviceChangeRequest = form => request('/devices/change-requests', form)
 export const listDeviceChangeRequests = sn => request('/devices/change-requests?sn=' + encodeURIComponent(sn))
 export const listCustomers = () => request('/customers')
+export const fetchCallCenter = () => request('/callbridge/calls')
+export const fetchRecentDevices = () => request('/devices/recent')
+export const fetchProjects = () => request('/customers/projects')
+export const fetchPermissions = () => request('/admin/permissions')
+export const dispatchPanel = (id, form) => request('/v11/problems/' + encodeURIComponent(id) + '/dispatch-panel', form, requestKey())
 export const fetchSampleDataStatus = () => request('/admin/sample-data')
 export const clearSampleData = () => request('/admin/sample-data/clear', {})
 export const createCustomer = form => request('/customers', form)

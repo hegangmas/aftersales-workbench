@@ -6,6 +6,7 @@ import {
   assignProblemV11,
   bindProblemDevice,
   cancelProblemV11,
+  dispatchPanel,
   dispatchProblemV11,
   escalateProblem,
   finishCallback,
@@ -67,6 +68,10 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
 
   function dispatchV11(form) {
     return runOnCurrent((id, version) => dispatchProblemV11(id, { ...form, expectedVersion: version }))
+  }
+
+  function submitDispatchPanel(form) {
+    return runOnCurrent((id, version) => dispatchPanel(id, { ...form, expectedVersion: version }))
   }
 
   function lzCallbackV11(form) {
@@ -179,6 +184,7 @@ export function useProblemActions({ problem, draft, boardItems, run, showProblem
     bindDevice,
     assignV11,
     dispatchV11,
+    submitDispatchPanel,
     lzCallbackV11,
     acceptV11,
     cancelV11,

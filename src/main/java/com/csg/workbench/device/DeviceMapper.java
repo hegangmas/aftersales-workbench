@@ -19,7 +19,8 @@ public interface DeviceMapper {
         + "d.replaced_from_sn AS replacedFromSn, "
         + "c.name AS customerName, c.contact_name AS contactName, c.phone AS customerPhone, "
         + "c.project_code AS projectCode, c.project_name AS projectName, c.address AS siteAddress, "
-        + "c.customer_type AS customerType, c.sla_minutes AS slaMinutes "
+        + "c.customer_type AS customerType, c.sla_minutes AS slaMinutes, "
+        + "d.pile_brand AS pileBrand, d.assembly_part_no AS assemblyPartNo, d.sim_no AS simNo "
         + "FROM device_profile d LEFT JOIN customer_profile c ON c.id = d.customer_id "
         + "WHERE UPPER(d.sn) = UPPER(#{query}) "
         + "OR c.phone = #{query} "
@@ -36,10 +37,22 @@ public interface DeviceMapper {
         + "d.current_status AS currentStatus, d.realtime_telemetry AS realtimeTelemetry, "
         + "c.name AS customerName, c.contact_name AS contactName, c.phone AS customerPhone, "
         + "c.project_code AS projectCode, c.project_name AS projectName, c.address AS siteAddress, "
-        + "c.customer_type AS customerType, c.sla_minutes AS slaMinutes "
+        + "c.customer_type AS customerType, c.sla_minutes AS slaMinutes, "
+        + "d.pile_brand AS pileBrand, d.assembly_part_no AS assemblyPartNo, d.sim_no AS simNo "
         + "FROM device_profile d LEFT JOIN customer_profile c ON c.id = d.customer_id "
         + "WHERE d.sn = #{sn}")
     Map<String, Object> findBySn(@Param("sn") String sn);
+
+    @Select("SELECT d.sn, d.model, d.product_type AS productType, d.online_status AS onlineStatus, "
+        + "c.name AS customerName, c.customer_type AS customerType "
+        + "FROM device_profile d LEFT JOIN customer_profile c ON c.id = d.customer_id "
+        + "ORDER BY d.updated_at DESC LIMIT 8")
+    List<Map<String, Object>> recentDevices();
+
+    @Select("SELECT l.project_code AS projectCode, l.project_name AS projectName, l.customer_id AS customerId, "
+        + "l.pile_count AS pileCount, l.region, l.note, c.name AS customerName, c.customer_type AS customerType "
+        + "FROM project_ledger l LEFT JOIN customer_profile c ON c.id = l.customer_id ORDER BY l.project_code")
+    List<Map<String, Object>> listProjects();
 
     @Select("SELECT id, name, contact_name AS contactName, phone, project_code AS projectCode, "
         + "project_name AS projectName, address, customer_type AS customerType, sla_minutes AS slaMinutes "

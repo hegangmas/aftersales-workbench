@@ -29,6 +29,37 @@
           </select>
         </label>
         <label class="control">
+          <span class="visually-hidden">客户类型</span>
+          <select v-model="customerType" name="customerType" aria-label="客户类型" @change="emitFilters(filters.bucket)">
+            <option value="">全部客户类型</option>
+            <option value="运营商">运营商</option>
+            <option value="个人车主">个人车主</option>
+            <option value="车企客户">车企客户</option>
+            <option value="渠道商">渠道商</option>
+          </select>
+        </label>
+        <label class="control">
+          <span class="visually-hidden">来源</span>
+          <select v-model="channelFilter" name="channel" aria-label="来源" @change="emitFilters(filters.bucket)">
+            <option value="">全部来源</option>
+            <option value="phone">电话</option>
+            <option value="400">400</option>
+            <option value="miniprogram">小程序</option>
+            <option value="provider">服务商</option>
+            <option value="wecom">企微</option>
+          </select>
+        </label>
+        <label class="control">
+          <span class="visually-hidden">标记</span>
+          <select v-model="mark" name="mark" aria-label="标记" @change="emitFilters(filters.bucket)">
+            <option value="">全部标记</option>
+            <option value="device_pending">设备待补</option>
+            <option value="reopen">重开</option>
+            <option value="compromise">妥协</option>
+            <option value="suspended">挂起</option>
+          </select>
+        </label>
+        <label class="control">
           <span class="visually-hidden">负责人</span>
           <select v-model="owner" name="owner" aria-label="负责人" @change="emitFilters(filters.bucket)">
             <option value="">全部负责人</option>
@@ -71,6 +102,7 @@
                 <button type="button" class="title-button clip" @click="$emit('open', item.id)">{{ item.title }}</button>
               </div>
               <div class="cell-sub">
+                <span class="type-tag" :title="'来电 ' + callOrdinal(item)">{{ callOrdinal(item) }} · {{ item.customerType || '未分类' }}</span>
                 <span v-if="kindLabel(item.kind)" class="type-tag" :class="item.kind">{{ kindLabel(item.kind) }}</span>
                 <span v-if="item.category" class="clip">{{ item.category }}<template v-if="item.channel"> · {{ channel(item.channel) }}</template></span>
                 <span v-for="tag in badges(item)" :key="tag.text" class="mini-tag" :class="tag.tone">{{ tag.text }}</span>
@@ -152,16 +184,22 @@ const q = ref('')
 const kind = ref('')
 const category = ref('')
 const owner = ref('')
+const customerType = ref('')
+const channelFilter = ref('')
+const mark = ref('')
 
 watch(() => props.filters, value => {
   q.value = value.q || ''
   kind.value = value.kind || ''
   category.value = value.category || ''
   owner.value = value.owner || ''
+  customerType.value = value.customerType || ''
+  channelFilter.value = value.channel || ''
+  mark.value = value.mark || ''
 }, { immediate: true, deep: true })
 
 const buckets = computed(() => visibleBuckets(props.summary, props.filters.bucket || ''))
-const narrowed = computed(() => Boolean(q.value.trim() || kind.value || category.value || owner.value))
+const narrowed = computed(() => Boolean(q.value.trim() || kind.value || category.value || owner.value || customerType.value || channelFilter.value || mark.value))
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
 const pageButtons = computed(() => {
   const last = pageCount.value - 1
@@ -201,8 +239,13 @@ function badges(item) {
     list.push({ text: escalationLabel(item.escalationLevel), tone: 'danger' })
   }
   if (Number(item.compromiseFlag || 0) === 1 || item.compromiseFlag === true) {
-    list.push({ text: '妥协工单', tone: 'danger' })
+    list.push({ text: '妥协', tone: 'danger' })
   }
+  if (Number(item.devicePending || 0) === 1 || item.devicePending === true) {
+    list.push({ text: '设备待补', tone: 'warn' })
+  }
+  if (item.ticketKind === 'second_call') list.push({ text: '重开', tone: 'info' })
+  if (Number(item.suspendCount || 0) > 0) list.push({ text: '挂起 ' + item.suspendCount + ' 次', tone: 'warn' })
   const urg = urgencyPresentation(item.urgency)
   list.push({ text: '紧急度:' + urg.label, tone: urg.tone })
   const sla = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
@@ -221,8 +264,21 @@ function hint(item) {
   if (id === 'resolved') return '已结案'
   return ''
 }
+function callOrdinal(item) {
+  return item.ticketKind === 'second_call' ? '第 2 次' : '第 1 次'
+}
 function emitFilters(bucket) {
-  emit('search', { q: q.value.trim(), kind: kind.value, category: category.value, owner: owner.value, bucket: bucket || '', state: '' })
+  emit('search', {
+    q: q.value.trim(),
+    kind: kind.value,
+    category: category.value,
+    owner: owner.value,
+    customerType: customerType.value,
+    channel: channelFilter.value,
+    mark: mark.value,
+    bucket: bucket || '',
+    state: ''
+  })
 }
 function chooseBucket(id) { emitFilters(id) }
 function reset() {
@@ -230,6 +286,9 @@ function reset() {
   kind.value = ''
   category.value = ''
   owner.value = ''
+  customerType.value = ''
+  channelFilter.value = ''
+  mark.value = ''
   emitFilters('')
 }
 function runAction(item) {

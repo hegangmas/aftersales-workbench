@@ -21,9 +21,9 @@ describe('callbridge live snapshot', () => {
   })
 
   it('labels connection, battery and call direction in Chinese', () => {
-    expect(connectionLabel(null)).toBe('未绑定')
-    expect(connectionLabel({ bound: true, device: { online: false } })).toBe('未连接')
-    expect(connectionLabel({ bound: true, device: { online: true } })).toBe('已连接')
+    expect(connectionLabel(null)).toBe('话机未绑定')
+    expect(connectionLabel({ bound: true, device: { online: false } })).toBe('话机未连接')
+    expect(connectionLabel({ bound: true, device: { online: true } })).toBe('话机已连接')
     expect(batteryText({ batteryLevel: 77, isCharging: true })).toBe('电量 77% · 充电中')
     expect(heartbeatText({ lastHeartbeat: '2026-11-30T10:00:01' })).toBe('最近心跳 2026-11-30 10:00:01')
     expect(callTypeLabel('missed')).toBe('未接')

@@ -255,6 +255,20 @@ export function ticketKindLabel(kind) {
   return '新单'
 }
 
+export const DISPATCH_EVIDENCE = [
+  { type: 'photo', label: '现场照片' },
+  { type: 'nameplate', label: '桩体铭牌', aliases: ['site_compare'] }
+]
+export function dispatchEvidenceGap(problem) {
+  const have = new Set((problem?.evidences || []).map(item => item && item.evidenceType).filter(Boolean))
+  return DISPATCH_EVIDENCE.filter(item => !have.has(item.type) && !(item.aliases || []).some(alias => have.has(alias))).map(item => item.label)
+}
+
+export function suspendCountOf(problem) {
+  if (Number.isFinite(Number(problem?.suspendCount))) return Number(problem.suspendCount)
+  return (problem?.activities || []).filter(item => item && item.action === 'suspend').length
+}
+
 export function ticketMark(problem) {
   const compromise = Number(problem?.compromiseFlag || 0) === 1 || problem?.compromiseFlag === true
   if (compromise) return { label: '妥协', tone: 'danger' }

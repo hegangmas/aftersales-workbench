@@ -172,6 +172,7 @@
 | `POST /api/v11/problems/{id}/bind-device` | `ProblemV11Service.bindDevice` | 否（补齐设备档案与快照，不改主状态） | 否 | 主干 |
 | `POST /api/v11/problems/{id}/assign` | `ProblemV11Service.acceptOrAssign` | 是（`pending_assign -> processing`） | 是 | 主干 |
 | `POST /api/v11/problems/{id}/dispatch` | `ProblemV11Service.dispatchToLezhuang` | 是（`processing -> pending_callback`） | 是 | 主干 |
+| `POST /api/v11/problems/{id}/dispatch-panel` | `ProblemV11Service.dispatchPanel` | 是（校验 11 项与现场照片、桩体铭牌后调用 `dispatchToLezhuang`） | 是 | 主干 |
 | `POST /api/v11/problems/{id}/lezhuang-callback` | `ProblemV11Service.handleLezhuangCallback` | 条件（仅 `completed` 时 `pending_callback -> pending_accept`；回退异常不改状态） | 条件（状态发生流转时写入） | 主干 |
 | `POST /api/v11/problems/{id}/accept` | `ProblemV11Service.acceptOrReject` | 是（`pending_accept -> closed / processing`） | 是 | 主干 |
 | `POST /api/v11/problems/{id}/cancel` | `ProblemV11Service.cancel` | 是（流转至 `cancelled`） | 是 | 主干 |

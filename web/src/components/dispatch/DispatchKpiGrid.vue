@@ -31,7 +31,7 @@
 
     <div class="kpi-card" :class="{ danger: overdueCountDisplay > 0 }">
       <div class="kpi-head">
-        <span class="kpi-label">处理中超时</span>
+        <span class="kpi-label">已超时</span>
         <span class="mock-badge" :class="{ danger: overdueCountDisplay > 0 }">
           {{ hasSlaData ? 'SLA 实时' : '暂无实时' }}
         </span>
@@ -40,7 +40,7 @@
         {{ overdueCountDisplay }}
       </div>
       <p class="kpi-sub">
-        {{ hasSlaData ? '依据当前工单列表 SLA 时限统计' : '暂无 SLA 时限' }}
+        {{ hasSlaData ? '未闭环且 SLA 已到期，与报表同一口径' : '暂无 SLA 时限' }}
       </p>
     </div>
 

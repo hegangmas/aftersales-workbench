@@ -37,6 +37,25 @@ public final class CustomerTypes {
             "客户类型仅支持：个人车主、运营商、车企客户、渠道商");
     }
 
+    public static int slaMinutes(String raw) {
+        String type;
+        try {
+            type = canonical(raw);
+        } catch (ResponseStatusException ignored) {
+            return 120;
+        }
+        if (OWNER.equals(type)) {
+            return 30;
+        }
+        if (OEM.equals(type)) {
+            return 60;
+        }
+        if (CHANNEL.equals(type)) {
+            return 240;
+        }
+        return 120;
+    }
+
     public static String label(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             return "";

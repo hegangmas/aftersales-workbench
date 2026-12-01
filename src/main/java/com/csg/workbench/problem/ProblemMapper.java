@@ -69,6 +69,12 @@ public interface ProblemMapper {
         + "ORDER BY updated_at DESC LIMIT 10")
     List<Map<String, Object>> findOpenBySn(@Param("sn") String sn, @Param("excludeId") String excludeId);
 
+    @Select("SELECT COUNT(*) FROM problem WHERE device = #{sn}")
+    int countBySn(@Param("sn") String sn);
+
+    @Select("SELECT COUNT(*) FROM work_phone_draft WHERE problem_id = #{id}")
+    int countCallDrafts(@Param("id") String id);
+
     @Select("SELECT state, version, owner FROM problem WHERE id = #{id} FOR UPDATE")
     Map<String, Object> lockProblem(@Param("id") String id);
 
@@ -140,7 +146,13 @@ public interface ProblemMapper {
 
     @Select("SELECT id, display_number AS displayNumber, ticket_no AS ticketNo, ticket_kind AS ticketKind, "
         + "title, device, category, urgency, state, owner, sla_due_at AS slaDueAt, accepted_at AS acceptedAt, "
-        + "updated_at AS updatedAt "
+        + "updated_at AS updatedAt, device_pending AS devicePending, compromise_flag AS compromiseFlag, "
+        + "(SELECT f.next_step FROM followup f WHERE f.problem_id = problem.id AND f.state = 'open' "
+        + "ORDER BY f.due_at, f.id LIMIT 1) AS nextStep, "
+        + "(SELECT c.name FROM customer_profile c WHERE c.id = problem.customer_id) AS customerName, "
+        + "(SELECT c.customer_type FROM customer_profile c WHERE c.id = problem.customer_id) AS customerType, "
+        + "(SELECT RIGHT(c.phone, 4) FROM customer_profile c WHERE c.id = problem.customer_id) AS phoneTail, "
+        + "(SELECT COUNT(*) FROM activity a WHERE a.problem_id = problem.id AND a.action = 'suspend') AS suspendCount "
         + "FROM problem WHERE owner = #{actor} AND state NOT IN ('resolved', 'closed', 'cancelled') AND owner <> 'early' "
         + "AND (#{cursorId,jdbcType=VARCHAR} IS NULL OR updated_at < #{cursorUpdated,jdbcType=TIMESTAMP} "
         + "OR (updated_at = #{cursorUpdated,jdbcType=TIMESTAMP} AND id < #{cursorId,jdbcType=VARCHAR})) "
@@ -242,6 +254,25 @@ public interface ProblemMapper {
     void insertEvidence(@Param("id") String id, @Param("evidenceType") String evidenceType,
                         @Param("source") String source, @Param("fileName") String fileName,
                         @Param("note") String note, @Param("actor") String actor);
+
+    @Insert("INSERT INTO dispatch_snapshot (problem_id, external_no, order_type, order_source, net_id, "
+        + "service_category, service_content, handle_method, key_order, claim_flag, claim_no, ext_warranty, "
+        + "old_return, ship_method, expect_visit_at, spare_parts, remark, sync_recording, exempt_reason, "
+        + "snapshot_json, created_by) VALUES (#{problemId}, #{externalNo}, #{orderType}, #{orderSource}, #{netId}, "
+        + "#{serviceCategory}, #{serviceContent}, #{handleMethod}, #{keyOrder}, #{claimFlag}, #{claimNo}, "
+        + "#{extWarranty}, #{oldReturn}, #{shipMethod}, #{expectVisitAt,jdbcType=TIMESTAMP}, #{spareParts}, #{remark}, "
+        + "#{syncRecording}, #{exemptReason}, #{snapshotJson}, #{createdBy})")
+    void insertDispatchSnapshot(@Param("problemId") String problemId, @Param("externalNo") String externalNo,
+                                @Param("orderType") String orderType, @Param("orderSource") String orderSource,
+                                @Param("netId") String netId, @Param("serviceCategory") String serviceCategory,
+                                @Param("serviceContent") String serviceContent, @Param("handleMethod") String handleMethod,
+                                @Param("keyOrder") int keyOrder, @Param("claimFlag") int claimFlag,
+                                @Param("claimNo") String claimNo, @Param("extWarranty") int extWarranty,
+                                @Param("oldReturn") int oldReturn, @Param("shipMethod") String shipMethod,
+                                @Param("expectVisitAt") LocalDateTime expectVisitAt, @Param("spareParts") String spareParts,
+                                @Param("remark") String remark, @Param("syncRecording") int syncRecording,
+                                @Param("exemptReason") String exemptReason, @Param("snapshotJson") String snapshotJson,
+                                @Param("createdBy") String createdBy);
 
     @Select("SELECT id, evidence_type AS evidenceType, source, file_name AS fileName, note, actor, "
         + "created_at AS createdAt FROM evidence_item WHERE problem_id = #{id} ORDER BY id DESC")
@@ -383,4 +414,18 @@ public interface ProblemMapper {
 
     @Select("SELECT channel, COUNT(*) AS count FROM problem GROUP BY channel ORDER BY count DESC")
     List<Map<String, Object>> channelBreakdown();
+
+    @Select("SELECT COALESCE(c.customer_type, '未分类') AS customerType, COUNT(*) AS tickets, "
+        + "COALESCE(SUM(p.sla_due_at IS NOT NULL AND p.sla_due_at < #{now} "
+        + "AND p.state NOT IN ('closed','cancelled','resolved')), 0) AS overdue "
+        + "FROM problem p LEFT JOIN customer_profile c ON c.id = p.customer_id "
+        + "GROUP BY COALESCE(c.customer_type, '未分类') ORDER BY tickets DESC")
+    List<Map<String, Object>> ticketsByCustomerType(@Param("now") LocalDateTime now);
+
+    @Select("SELECT DATE_FORMAT(created_at, '%m-%d') AS day, COUNT(*) AS tickets, "
+        + "COALESCE(SUM(sla_due_at IS NOT NULL AND sla_due_at < #{now} "
+        + "AND state NOT IN ('closed','cancelled','resolved')), 0) AS overdue "
+        + "FROM problem WHERE created_at >= #{since} "
+        + "GROUP BY DATE_FORMAT(created_at, '%m-%d') ORDER BY day")
+    List<Map<String, Object>> ticketTrend(@Param("now") LocalDateTime now, @Param("since") LocalDateTime since);
 }

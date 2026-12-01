@@ -54,12 +54,12 @@
       <section class="dash-card pool-card" aria-label="工单池列表">
         <header class="card-header pool-header">
           <div class="pool-heading">
-            <h2>工单池列表</h2>
-            <p class="card-sub">优先高亮超时与待分配工单，支持多维筛选与快速认领</p>
+            <h2>需要现在处理的</h2>
+            <p class="card-sub">超时、未分配、已升级、妥协、设备待补。口径：未闭环且 SLA 已到期。</p>
           </div>
 
           <div class="pool-toolbar">
-            <select v-model="filterChannel" class="pool-filter-select" aria-label="来源筛选">
+            <select v-show="false" v-model="filterChannel" class="pool-filter-select" aria-label="来源筛选">
               <option value="">全部来源</option>
               <option v-for="opt in CHANNEL_FILTER_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
             </select>
@@ -298,12 +298,12 @@ const unclaimedCountDisplay = computed(() => {
   if (props.items.length) return props.items.filter(item => isUnowned(item) && !TERMINAL_STATES.has(item.state)).length
   return 0
 })
-const hasSlaData = computed(() => props.items.some(item => item && item.slaDueAt))
+const hasSlaData = computed(() => Boolean(props.summary && props.summary.slaOverdueCount !== undefined && props.summary.slaOverdueCount !== null) || props.items.some(item => item && item.slaDueAt))
 const overdueCountDisplay = computed(() => {
-  if (hasSlaData.value) {
-    return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
+  if (props.summary && props.summary.slaOverdueCount !== undefined && props.summary.slaOverdueCount !== null) {
+    return Number(props.summary.slaOverdueCount)
   }
-  return 0
+  return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
 })
 const hasCompromiseData = computed(() => props.items.some(item => item && Object.prototype.hasOwnProperty.call(item, 'compromiseFlag')))
 const compromiseCountDisplay = computed(() => {
@@ -363,9 +363,15 @@ const allPoolRows = computed(() => props.items.map(item => {
 
 const hasActivePoolFilter = computed(() => Boolean(filterChannel.value || filterStatus.value || filterPriority.value || filterKeyword.value))
 
+const exceptionRows = computed(() => allPoolRows.value.filter(row => {
+  const escalated = row.item.escalationLevel && row.item.escalationLevel !== 'none'
+  const devicePending = Number(row.item.devicePending || 0) === 1 || row.item.devicePending === true
+  return row.sla.overdue || row.unowned || escalated || row.compromise || devicePending
+}))
+
 const filteredRows = computed(() => {
   const kw = filterKeyword.value.toLowerCase()
-  return allPoolRows.value.filter(row => {
+  return exceptionRows.value.filter(row => {
     if (filterChannel.value && row.channelKey !== filterChannel.value) return false
     if (filterStatus.value && normalizeStatusFilterKey(row) !== filterStatus.value) return false
     if (filterPriority.value && row.priority !== filterPriority.value) return false

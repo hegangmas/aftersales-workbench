@@ -12,6 +12,7 @@ const VALID_VIEWS = [
   'pool',
   'mine',
   'device',
+  'calls',
   'knowledge',
   'due',
   'security',
@@ -25,8 +26,9 @@ const VALID_VIEWS = [
 export function useAppRoute({
   account,
   role,
+  navRole,
   problem,
-  boardItems,
+  boardItems: _boardItems,
   boardFilters,
   boardCursors,
   boardPage,
@@ -41,13 +43,14 @@ export function useAppRoute({
   loadAccounts,
   refreshAssignees,
   showProblem,
-  openProblem
+  openProblem: _openProblem
 }) {
   const view = ref('pool')
   const devicePrefill = ref('')
 
   function guardViewForRole(reqView) {
-    return guardRoleView(role.value, reqView)
+    const effective = navRole && navRole.value ? navRole.value : role.value
+    return guardRoleView(effective, reqView)
   }
 
   function applyDefaultView() {
@@ -120,15 +123,7 @@ export function useAppRoute({
 
   function openWorkbenchTab() {
     closeMenus()
-    if (problem.value) {
-      view.value = 'detail'
-      syncUrl(true)
-      return
-    }
-    if (boardItems.value.length && canSee(role.value, 'pool')) {
-      openProblem(boardItems.value[0].id)
-      return
-    }
+    problem.value = null
     view.value = 'detail'
     syncUrl(true)
   }

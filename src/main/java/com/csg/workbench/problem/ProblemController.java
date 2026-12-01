@@ -75,8 +75,11 @@ public class ProblemController {
                                      @RequestParam(required = false) String q,
                                      @RequestParam(required = false) String cursor,
                                      @RequestParam(defaultValue = "20") int limit,
-                                     @RequestParam(required = false) String bucket) {
-        return problems.board(state, owner, category, kind, q, cursor, limit, bucket);
+                                     @RequestParam(required = false) String bucket,
+                                     @RequestParam(required = false) String customerType,
+                                     @RequestParam(required = false) String channel,
+                                     @RequestParam(required = false) String mark) {
+        return problems.board(state, owner, category, kind, q, cursor, limit, bucket, customerType, channel, mark);
     }
 
     /**
