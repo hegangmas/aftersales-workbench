@@ -4,7 +4,7 @@
       <h2>客户与项目档案</h2>
       <button class="btn secondary" type="button" @click="$emit('refresh')">刷新</button>
     </div>
-    <p class="muted">本地模拟客户与项目主档（外部安装系统接入后自动同步）。</p>
+    <p class="muted">客户与项目主档。外部安装系统接入后自动同步。</p>
     <div v-if="customers.length" class="table-scroll" style="margin-top:12px;">
       <table class="tickets">
       <thead>
@@ -18,7 +18,7 @@
           <td class="mono">{{ c.phone }}</td>
           <td class="mono">{{ c.projectCode }}</td>
           <td>{{ c.projectName }}</td>
-          <td>{{ c.customerType }} · {{ c.slaMinutes }}分钟</td>
+          <td>{{ typeLabel(c.customerType) }} · {{ c.slaMinutes }}分钟</td>
         </tr>
       </tbody>
     </table>
@@ -28,8 +28,14 @@
 </template>
 
 <script setup>
+import { customerTypeLabel } from '../status'
+
 defineProps({
   customers: { type: Array, default: () => [] }
 })
 defineEmits(['refresh'])
+
+function typeLabel(type) {
+  return customerTypeLabel(type)
+}
 </script>

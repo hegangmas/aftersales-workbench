@@ -131,7 +131,7 @@
  * @property {Array<Object>} [chargingRecords] 充电记录
  * @property {Array<Object>} [recentAlerts] 近期告警
  * @property {Array<Object>} [callRecordings] 400 通话录音记录
- * @property {Object|null} [simulatedCall] 当前模拟来电信息
+ * @property {Object|null} [simulatedCall] 集成客户端附带的来电对象，界面不展示
  * @property {Array<Object>} [relatedProblems] 关联历史工单
  * @property {Object<string, string>} [deepLinks] 外部系统深链映射
  */

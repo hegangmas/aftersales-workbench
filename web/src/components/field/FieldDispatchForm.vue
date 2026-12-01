@@ -15,7 +15,7 @@
     </div>
     <div v-else-if="latestV11Order" class="state-alert info" role="status">
       <strong>已派单至智享乐装（单号：{{ latestV11Order.externalNo }}）</strong>
-      <p>工单当前状态为「{{ fieldStateLabel(latestV11Order.state) }}」，可在下方回传状态区模拟推进。</p>
+      <p>工单当前状态为「{{ fieldStateLabel(latestV11Order.state) }}」，可在下方回传状态区查看进度。</p>
     </div>
     <div v-else-if="needsClaimBeforeDispatch" class="state-alert" role="status">
       <strong>当前工单处于「待分配」状态</strong>

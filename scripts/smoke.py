@@ -515,7 +515,7 @@ def verify_v11_strict_flow():
     admin_client, admin_token = session_for(admin_user, os.environ["WORKBENCH_TEST_PASSWORD"])
     activate(admin_client, admin_token)
     try:
-        # 1. 设备 4 源查询与单源降级
+        # 1. 设备 4 源查询与单源不可用
         dev_ok = request("/api/devices/search?query=CD26080101")
         assert dev_ok["sn"] == "CD26080101" and dev_ok["device"] == "CD26080101"
         statuses_ok = dev_ok["sourceStatuses"]
@@ -523,10 +523,10 @@ def verify_v11_strict_flow():
 
         dev_degraded = request("/api/devices/search?query=CD26080101&failSource=mes")
         assert dev_degraded["sn"] == "CD26080101"
-        assert dev_degraded["mesBatch"] is None and "降级" in dev_degraded["mesTestResult"]
+        assert dev_degraded["mesBatch"] is None and dev_degraded["mesTestResult"] == "MES 暂不可用，档案为缓存数据"
         statuses_deg = {item["name"]: item for item in dev_degraded["sourceStatuses"]}
         assert len(statuses_deg) == 4
-        assert statuses_deg["MES生产系统"]["ok"] is False and "降级" in statuses_deg["MES生产系统"]["note"]
+        assert statuses_deg["MES生产系统"]["ok"] is False and statuses_deg["MES生产系统"]["note"] == "MES 暂不可用，档案为缓存数据"
         assert all(statuses_deg[name]["ok"] is True for name in ("售后安装系统", "400客服系统", "智享乐装"))
 
         # 2. SOP 读写隔离（关键红线）

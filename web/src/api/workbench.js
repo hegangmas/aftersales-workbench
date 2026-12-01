@@ -71,6 +71,8 @@ export const fetchProfileAudit = customerId => request('/devices/profile-audit?c
 export const submitDeviceChangeRequest = form => request('/devices/change-requests', form)
 export const listDeviceChangeRequests = sn => request('/devices/change-requests?sn=' + encodeURIComponent(sn))
 export const listCustomers = () => request('/customers')
+export const fetchSampleDataStatus = () => request('/admin/sample-data')
+export const clearSampleData = () => request('/admin/sample-data/clear', {})
 export const createCustomer = form => request('/customers', form)
 export const listKnowledgeSops = () => request('/knowledge/sops')
 export const listAdminSops = () => request('/admin/sops')

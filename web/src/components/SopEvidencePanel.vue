@@ -33,25 +33,13 @@
     <div class="personal-box sop-section">
       <div class="section-row">
         <strong>已登记证据（{{ problem.evidences?.length || 0 }} 条）</strong>
-        <span class="muted">缩略预览（未接 OSS 时展示模拟缩略图）</span>
+        <span class="muted">缩略预览（文件服务接入后显示）</span>
       </div>
       <div v-if="problem.evidences?.length" class="evidence-thumbs">
         <div v-for="(item, idx) in problem.evidences" :key="'thumb-' + (item.id || idx)" class="evidence-thumb">
           <span class="thumb-badge">{{ evidenceTypeLabel(item.evidenceType) || item.evidenceType }}</span>
           <strong class="thumb-name">{{ item.fileName || item.note }}</strong>
           <small>{{ sourceLabel(item.source) }} · {{ dateLabel(item.createdAt) }}</small>
-        </div>
-      </div>
-      <div v-else class="evidence-thumbs">
-        <div class="evidence-thumb sample">
-          <span class="thumb-badge">模拟照片</span>
-          <strong class="thumb-name">桩体铭牌与告警灯.jpg</strong>
-          <small>模拟占位 · 登记证据后替换</small>
-        </div>
-        <div class="evidence-thumb sample">
-          <span class="thumb-badge">模拟录屏</span>
-          <strong class="thumb-name">插枪启动失败_00:12.mp4</strong>
-          <small>模拟占位 · 支持登记元数据</small>
         </div>
       </div>
       <ul v-if="problem.evidences?.length" class="record-list sop-list">
@@ -81,9 +69,9 @@
           <option v-for="item in sourceOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
 
-        <label class="field-label" for="sop-evidence-file">本地文件（可选，当前为模拟元数据登记）</label>
+        <label class="field-label" for="sop-evidence-file">本地文件（可选）</label>
         <input id="sop-evidence-file" ref="filePicker" class="text-input" type="file" @change="onFilePick">
-        <p class="muted sop-hint">仅读取文件名填入下方字段，当前为模拟元数据登记，不上传文件正文</p>
+        <p class="muted sop-hint">仅读取文件名填入下方字段，不上传文件正文</p>
 
         <label class="field-label" for="sop-evidence-filename">文件名 / 标识</label>
         <input id="sop-evidence-filename" v-model="fileName" class="text-input" maxlength="200" placeholder="可手动输入或通过上方文件选择自动读取">

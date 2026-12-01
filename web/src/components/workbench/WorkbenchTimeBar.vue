@@ -2,7 +2,7 @@
   <div class="time-summary-bar">
     <span class="ts-item">
       <span class="ts-label">建单</span>
-      <span class="ts-value mono">{{ fullTimeSec(problem.createdAt) }}</span>
+      <span class="ts-value mono">{{ summaryStamp(problem.createdAt) }}</span>
     </span>
     <span class="ts-item">
       <span class="ts-label">派单</span>
@@ -18,7 +18,7 @@
     </span>
     <span class="ts-item">
       <span class="ts-label">来电</span>
-      <span class="ts-value">第 {{ callCount }} 次</span>
+      <span class="ts-value" title="同一客户/同桩历史报修序号">第 {{ callCount }} 次</span>
       <button
         v-if="firstOpenRelated"
         type="button"
@@ -33,7 +33,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { fullTimeSec } from '../../status'
+import { formatElapsedSeconds, poolAssignAt, summaryStamp } from '../../status'
 
 const props = defineProps({
   problem: { type: Object, required: true }
@@ -54,27 +54,23 @@ onUnmounted(() => {
   if (ticker) window.clearInterval(ticker)
 })
 
-const latestFieldOrder = computed(() => (props.problem.fieldOrders || [])[0] || null)
 const activities = computed(() => props.problem.activities || [])
 
 const dispatchTimeText = computed(() => {
-  const act = activities.value.find(a => a.action === 'dispatch' || a.action === 'assign' || a.action === 'force_distribute')
-  return act ? fullTimeSec(act.createdAt) : (latestFieldOrder.value ? '已派单' : '待派单')
+  const at = poolAssignAt(props.problem)
+  return at ? summaryStamp(at) : '待派单'
 })
 
 const acceptTimeText = computed(() => {
   if (props.problem.acceptedAt) {
     const sec = Number(props.problem.dispatchToAcceptSeconds || 0)
-    if (sec > 0) {
-      const m = Math.floor(sec / 60)
-      const s = sec % 60
-      return `${fullTimeSec(props.problem.acceptedAt)}（耗时 ${m}分${s}秒）`
-    }
-    return fullTimeSec(props.problem.acceptedAt)
+    const stamp = summaryStamp(props.problem.acceptedAt)
+    if (sec > 0) return `${stamp}（耗时 ${formatElapsedSeconds(sec)}）`
+    return stamp
   }
   const createdMs = props.problem.createdAt ? Date.parse(String(props.problem.createdAt).replace(' ', 'T')) : nowTick.value
   const diffMin = Math.max(0, Math.floor((nowTick.value - createdMs) / 60000))
-  return `派单后 ${diffMin} 分未接`
+  return `自 ${summaryStamp(props.problem.createdAt)} 起 ${diffMin} 分未接`
 })
 
 const lastActionText = computed(() => {
@@ -93,7 +89,7 @@ const lastActionText = computed(() => {
     quick_close: '快通道提交',
     close: '验收闭环'
   }[last.action] || last.action
-  return `${label} ${fullTimeSec(last.createdAt)}`
+  return `${label} ${summaryStamp(last.createdAt)}`
 })
 
 const openRelated = computed(() => props.problem.openRelatedTickets || [])

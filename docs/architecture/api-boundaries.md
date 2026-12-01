@@ -194,6 +194,7 @@
 | `POST /api/customers` | `DeviceService.createCustomerAndDevice` | 否（客户/设备档案，非工单状态） | 否 | 主干 |
 | `POST /api/admin/sops` | `SopService.saveDraft` | 否（SOP 草稿/发布，非工单状态） | 否 | 主干 |
 | `POST /api/admin/sops/{id}/publish` | `SopService.publish` | 否（SOP 发布，非工单状态） | 否 | 主干 |
+| `POST /api/admin/sample-data/clear` | `SampleDataService.clear` | 否（仅按 `sample_flag=1` 删除示例客户、设备与工单，不改工单状态机） | 否 | 主干 |
 | `POST /api/accounts` | `AccountService.create` | 否（账号创建，非工单状态） | 否 | 主干 |
 | `POST /api/accounts/duty` | `AccountService.setDutyStatus` | 否（本人调整在岗状态，非工单状态） | 否 | 主干 |
 | `POST /api/accounts/{username}/duty` | `AccountService.setDutyStatus` | 否（调度/管理员调整在岗状态，非工单状态） | 否 | 主干 |

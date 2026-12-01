@@ -4,7 +4,7 @@
       <div>
         <h2>坐席在岗状态</h2>
         <p class="card-sub">
-          {{ hasRealAssignees ? '点击右侧胶囊切换状态（就绪 → 休息 → 离岗）' : '未加载账号列表，展示模拟坐席（可点击切换演示）' }}
+          {{ hasRealAssignees ? '点击右侧胶囊切换状态（就绪 → 休息 → 离岗）' : (agentRows.length ? '调试：示例坐席，点击胶囊切换状态' : '暂无在岗账号') }}
         </p>
       </div>
       <span class="duty-ratio-badge">{{ onDutyCount }} / {{ agentRows.length }} 在岗</span>

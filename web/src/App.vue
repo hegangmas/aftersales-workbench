@@ -24,6 +24,7 @@
       />
 
       <main class="v12-main">
+        <SampleDataBanner v-if="['admin', 'dispatcher', 'quality'].includes(role)" :role="role" @cleared="reloadAfterSampleClear" />
         <div v-if="error" ref="errorSummary" tabindex="-1" class="error-banner">
           <el-alert :title="error" type="error" :closable="false" show-icon />
           <button v-if="conflict" class="btn secondary" type="button" @click="refreshAfterConflict">一键刷新工单</button>
@@ -150,7 +151,6 @@
 
     <footer class="v11-footer">
       <span>售后中台 · 让充电服务更简单</span>
-      <span>v1.2.0 · 本地模拟主档模式</span>
     </footer>
   </div>
 </template>
@@ -158,6 +158,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import CallBridgeShell from './components/callbridge/CallBridgeShell.vue'
+import SampleDataBanner from './components/SampleDataBanner.vue'
 import LoginScreen from './components/LoginScreen.vue'
 import QueueList from './components/QueueList.vue'
 import SideNav from './components/layout/SideNav.vue'
@@ -312,6 +313,8 @@ function clearAccount() {
   resetRoute()
   closeMenus()
 }
+
+function reloadAfterSampleClear() { return canSee(role.value, 'pool') ? loadBoard() : loadMine(false) }
 
 async function prepareWorkspace() {
   agentStatus.value = account.value?.dutyStatus || 'ready'

@@ -154,15 +154,46 @@ export function escalationLabel(level) {
   return ESCALATION_LABELS[level] || ''
 }
 
-export function slaPresentation(slaDueAt, state, acceptedAt) {
+export function parseShanghaiEpoch(stamp) {
+  const match = String(stamp || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/)
+  if (!match) return null
+  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
+}
+
+export function slaMinuteDelta(slaDueAt, now = new Date()) {
+  const due = parseShanghaiEpoch(slaDueAt)
+  const nowEpoch = parseShanghaiEpoch(shanghaiStamp(now))
+  if (due === null || nowEpoch === null) return null
+  return Math.round((due - nowEpoch) / 60000)
+}
+
+export function slaDurationLabel(diffMinutes) {
+  if (diffMinutes === 0) return '已到期'
+  const overdue = diffMinutes < 0
+  const abs = Math.abs(diffMinutes)
+  const prefix = overdue ? '已超时' : '剩余'
+  if (abs >= 24 * 60) {
+    const days = Math.floor(abs / (24 * 60))
+    const hours = Math.floor((abs % (24 * 60)) / 60)
+    return `${prefix} ${days}天${hours}小时`
+  }
+  if (abs >= 60) {
+    const hours = Math.floor(abs / 60)
+    const minutes = abs % 60
+    return minutes ? `${prefix} ${hours}h${minutes}m` : `${prefix} ${hours}h`
+  }
+  return `${prefix} ${abs}m`
+}
+
+export function slaPresentation(slaDueAt, state, acceptedAt, now = new Date()) {
   if (['closed', 'resolved', 'cancelled'].includes(state)) return null
   if (state === 'pending_assign' || (!acceptedAt && !slaDueAt)) {
     return { text: '待接单', overdue: false, unaccepted: true }
   }
   if (!slaDueAt) return { text: '待接单', overdue: false, unaccepted: true }
-  const stamp = String(slaDueAt).replace('T', ' ').replace(/\.\d+/, '').replace(/Z|[+-]\d\d:\d\d$/, '').slice(0, 16)
-  if (stamp <= shanghaiStamp()) return { text: 'SLA 已超时', overdue: true, unaccepted: false }
-  return { text: 'SLA ' + stamp.slice(5, 16), overdue: false, unaccepted: false }
+  const delta = slaMinuteDelta(slaDueAt, now)
+  if (delta === null) return { text: '待接单', overdue: false, unaccepted: true }
+  return { text: slaDurationLabel(delta), overdue: delta < 0, unaccepted: false }
 }
 
 export const SOP_CATEGORIES = [
@@ -190,22 +221,130 @@ export function urgencyPresentation(urgency) {
   return URGENCY_OPTIONS.find(item => item.value === key) || URGENCY_OPTIONS[0]
 }
 
+export const CUSTOMER_TYPES = ['个人车主', '运营商', '车企客户', '渠道商']
+
+const CUSTOMER_TYPE_MAP = {
+  retail: '个人车主',
+  '个人/零售': '个人车主',
+  零售客户: '个人车主',
+  个人车主: '个人车主',
+  station: '运营商',
+  operator: '运营商',
+  enterprise: '运营商',
+  project: '运营商',
+  大客户: '运营商',
+  '运营商客户': '运营商',
+  '工程项目客户': '运营商',
+  '政企 / 大客户': '运营商',
+  运营商: '运营商',
+  oem: '车企客户',
+  车企客户: '车企客户',
+  dealer: '渠道商',
+  经销商: '渠道商',
+  渠道商: '渠道商'
+}
+
+export function customerTypeLabel(type) {
+  const key = String(type || '').trim()
+  if (!key) return '—'
+  return CUSTOMER_TYPE_MAP[key] || '—'
+}
+
 export function ticketKindLabel(kind) {
-  if (kind === 'second_call') return '二次来电单'
-  if (kind === 'flow') return '流转单'
+  if (kind === 'second_call') return '重开'
   return '新单'
 }
 
-export function shortTime(value) {
-  if (!value) return '—'
-  const s = String(value).replace('T', ' ').replace(/\.\d+/, '')
-  return s.length >= 16 ? s.slice(11, 16) : s
+export function ticketMark(problem) {
+  const compromise = Number(problem?.compromiseFlag || 0) === 1 || problem?.compromiseFlag === true
+  if (compromise) return { label: '妥协', tone: 'danger' }
+  if (problem?.ticketKind === 'second_call') return { label: '重开', tone: 'danger' }
+  return { label: '新单', tone: 'info' }
 }
 
-export function fullTimeSec(value) {
-  if (!value) return '—'
-  const s = String(value).replace('T', ' ').replace(/\.\d+/, '').replace(/Z|[+-]\d\d:\d\d$/, '')
-  return s.length >= 19 ? s.slice(11, 19) : s
+const HANDLE_ACTION_LABELS = [
+  ['followup', '写跟进'],
+  ['dispatch', '派单'],
+  ['assign', '分配'],
+  ['handoff', '转派'],
+  ['suspend', '挂起'],
+  ['quick_close', '快通道结案'],
+  ['close', '结案']
+]
+
+export function summarizeHandleCount(activities) {
+  const counts = {}
+  HANDLE_ACTION_LABELS.forEach(([action]) => { counts[action] = 0 })
+  ;(activities || []).forEach(activity => {
+    if (activity && Object.prototype.hasOwnProperty.call(counts, activity.action)) counts[activity.action] += 1
+  })
+  const breakdown = HANDLE_ACTION_LABELS
+    .map(([action, label]) => ({ action, label, count: counts[action] }))
+    .filter(row => row.count > 0)
+  const handleCount = breakdown.reduce((sum, row) => sum + row.count, 0)
+  return { handleCount, handleBreakdown: breakdown }
+}
+
+export function handleCountTitle(breakdown) {
+  const rows = Array.isArray(breakdown) ? breakdown : []
+  const lines = ['本单累计处理次数（写跟进、派单、分配、转派、挂起、快通道结案、结案各记一次）']
+  if (!rows.length) lines.push('尚无处理动作')
+  rows.forEach(row => lines.push(`${row.label} ${row.count}`))
+  return lines.join('\n')
+}
+
+function clockText(value) {
+  if (!value) return ''
+  return String(value).replace('T', ' ').replace(/\.\d+/, '').replace(/Z|[+-]\d\d:\d\d$/, '')
+}
+
+export function summaryStamp(value) {
+  const text = clockText(value)
+  if (text.length >= 19) return text.slice(5, 19)
+  if (text.length >= 16) return text.slice(5, 16) + ':00'
+  return '—'
+}
+
+export function progressStamp(value) {
+  const text = clockText(value)
+  if (text.length >= 16) return text.slice(5, 16)
+  return '—'
+}
+
+export function formatElapsedSeconds(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0))
+  if (sec >= 86400) {
+    const days = Math.floor(sec / 86400)
+    const hours = Math.floor((sec % 86400) / 3600)
+    return `${days}天${hours}小时`
+  }
+  const hours = Math.floor(sec / 3600)
+  const minutes = Math.floor((sec % 3600) / 60)
+  const seconds = sec % 60
+  if (hours > 0) return `${hours}小时${minutes}分${seconds}秒`
+  if (minutes > 0) return `${minutes}分${seconds}秒`
+  return `${seconds}秒`
+}
+
+export function poolAssignAt(problem) {
+  const activities = Array.isArray(problem?.activities) ? problem.activities : []
+  const hit = activities.find(activity => activity && (activity.action === 'assign' || activity.action === 'force_distribute'))
+  if (hit && hit.createdAt) return hit.createdAt
+  return problem?.acceptedAt || null
+}
+
+export function displayModel(model, productType) {
+  const name = String(model || '').trim()
+  const type = String(productType || '').trim()
+  if (!name) return type || '—'
+  return name
+}
+
+export function modelShowsProductType(model, productType) {
+  const name = String(model || '')
+  const type = String(productType || '').trim()
+  if (!type) return false
+  return !name.includes(type)
 }
 
 export function buildEightStepProgress(problem) {
@@ -217,7 +356,7 @@ export function buildEightStepProgress(problem) {
   const firstAct = action => activities.find(a => a.action === action)
   const lastAct = action => [...activities].reverse().find(a => a.action === action)
 
-  const assignAct = firstAct('assign') || firstAct('force_distribute')
+  const assignAct = activities.find(activity => activity && (activity.action === 'assign' || activity.action === 'force_distribute'))
   const followupAct = lastAct('followup')
   const dispatchAct = firstAct('dispatch')
   const callbackAct = lastAct('lezhuang_callback') || lastAct('quick_close')
@@ -240,14 +379,14 @@ export function buildEightStepProgress(problem) {
   }
 
   const steps = [
-    { key: 'create', label: '建单', time: shortTime(problem.createdAt) },
-    { key: 'dispatch_pool', label: '派单', time: shortTime(assignAct?.createdAt || problem.acceptedAt) },
-    { key: 'accept', label: '接单', time: shortTime(problem.acceptedAt) },
-    { key: 'followup', label: '电话跟进', time: shortTime(followupAct?.createdAt) },
-    { key: 'onsite', label: '上门处置', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.arrivedAt || dispatchAct?.createdAt), skipped: isRemoteFastClose },
-    { key: 'callback', label: '回传', time: isRemoteFastClose ? '远程跳过' : shortTime(latestField?.completedAt || callbackAct?.createdAt), skipped: isRemoteFastClose },
-    { key: 'accept_check', label: '验收', time: shortTime((state === 'closed' || state === 'resolved') ? closeAct?.createdAt : null) },
-    { key: 'closed', label: '闭环', time: shortTime(closeAct?.createdAt) }
+    { key: 'create', label: '建单', time: progressStamp(problem.createdAt) },
+    { key: 'dispatch_pool', label: '派单', time: progressStamp(assignAct?.createdAt || problem.acceptedAt) },
+    { key: 'accept', label: '接单', time: progressStamp(problem.acceptedAt) },
+    { key: 'followup', label: '电话跟进', time: progressStamp(followupAct?.createdAt) },
+    { key: 'onsite', label: '上门处置', time: isRemoteFastClose ? '远程跳过' : progressStamp(latestField?.arrivedAt || dispatchAct?.createdAt), skipped: isRemoteFastClose },
+    { key: 'callback', label: '回传', time: isRemoteFastClose ? '远程跳过' : progressStamp(latestField?.completedAt || callbackAct?.createdAt), skipped: isRemoteFastClose },
+    { key: 'accept_check', label: '验收', time: progressStamp((state === 'closed' || state === 'resolved') ? closeAct?.createdAt : null) },
+    { key: 'closed', label: '闭环', time: progressStamp(closeAct?.createdAt) }
   ].map((step, idx) => {
     const completedTerminal = state === 'closed' || state === 'resolved'
     let status = 'pending'
@@ -255,7 +394,8 @@ export function buildEightStepProgress(problem) {
     else if (completedTerminal) status = 'done'
     else if (idx < currentIndex) status = 'done'
     else if (idx === currentIndex) status = isSuspended ? 'paused' : isCancelled ? 'cancelled' : 'current'
-    return { ...step, index: idx + 1, status }
+    const time = status === 'pending' ? '—' : step.time
+    return { ...step, time, index: idx + 1, status }
   })
 
   const anomaly = isSuspended

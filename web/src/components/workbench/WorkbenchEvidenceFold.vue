@@ -95,7 +95,7 @@
           <div class="muted" style="margin-top:4px;">时间：{{ activeRec.time }} · 时长：{{ activeRec.duration }}</div>
           <div class="muted" style="margin-top:4px;">来源号码：{{ activeRec.caller || '400 客服热敏记录' }}</div>
         </div>
-        <p class="stage-note" style="margin-top:12px;">正在模拟播放通话录音（400 录音服务接入后将输出真实音频流）。</p>
+        <p class="stage-note" style="margin-top:12px;">录音服务接入后可在此播放。当前没有音频文件。</p>
         <div style="margin-top:12px;display:flex;gap:8px;">
           <button type="button" class="btn secondary btn-sm" @click="activeRec = null">停止并关闭</button>
         </div>

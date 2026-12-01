@@ -2,7 +2,6 @@ package com.csg.workbench.integration;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -20,24 +19,7 @@ public class SimulatedCallCenterClient implements CallCenterClient {
         if (simulateFailure) {
             return CallCenterResult.degraded("暂不可用", ts);
         }
-        return CallCenterResult.success(sampleRecordings(sn), sampleCall(customerPhone), "已同步（模拟）", ts);
-    }
-
-    private static List<Map<String, Object>> sampleRecordings(String sn) {
-        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
-        Map<String, Object> r1 = new LinkedHashMap<String, Object>();
-        r1.put("id", "REC-" + sn + "-01");
-        r1.put("time", "11-25 10:22");
-        r1.put("title", "通话录音");
-        r1.put("duration", "00:45");
-        list.add(r1);
-        Map<String, Object> r2 = new LinkedHashMap<String, Object>();
-        r2.put("id", "REC-" + sn + "-02");
-        r2.put("time", "11-25 10:15");
-        r2.put("title", "通话录音");
-        r2.put("duration", "03:28");
-        list.add(r2);
-        return list;
+        return CallCenterResult.success(new ArrayList<Map<String, Object>>(), sampleCall(customerPhone), "已同步", ts);
     }
 
     private static Map<String, Object> sampleCall(String phone) {

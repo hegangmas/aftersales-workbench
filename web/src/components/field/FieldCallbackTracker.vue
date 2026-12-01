@@ -1,5 +1,5 @@
 <template>
-  <!-- 底部右卡：回传状态 & 模拟智享乐装回传触发器 -->
+  <!-- 底部右卡：回传状态；调试回传入口仅 ?debug=1 -->
   <section class="card-bottom" aria-label="智享乐装回传状态">
     <header class="bottom-head">
       <div>
@@ -54,11 +54,11 @@
       <span v-if="latestOrder.feeOwner">费用归属：<strong>{{ latestOrder.feeOwner }}</strong></span>
     </div>
 
-    <!-- 模拟智享乐装回传触发器（V1.1 已派单且有权限） -->
-    <div v-if="latestV11Order && canProcess && !isProblemTerminal" class="sim-callback-box">
+    <!-- 调试回传入口：仅 ?debug=1，且工单已派单、当前角色可处理 -->
+    <div v-if="debugMode && latestV11Order && canProcess && !isProblemTerminal" class="sim-callback-box">
       <div class="sim-head">
-        <strong>模拟智享乐装回传触发器</strong>
-        <span class="muted-note">一键模拟乐装事件回传，跑通「待回传 → 待验收」闭环</span>
+        <strong>调试：写入回传事件</strong>
+        <span class="muted-note">写入一条回传事件，用于核对「待回传 → 待验收」</span>
       </div>
 
       <div class="sim-btn-row">
@@ -152,7 +152,10 @@
 
 <script setup>
 import { computed, reactive } from 'vue'
+import { readDebugMode } from '../../composables/useDebugMode'
 import { dateLabel } from '../../status'
+
+const debugMode = readDebugMode()
 
 const props = defineProps({
   problem: { type: Object, required: true },
