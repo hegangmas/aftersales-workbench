@@ -12,8 +12,8 @@
       </div>
       <div class="evidence-thumb">
         <span class="thumb-badge">2. 平均受理时长</span>
-        <strong>{{ monthlyReport.avgAcceptMinutesSimulated }} 分钟</strong>
-        <small>模拟节点均值</small>
+        <strong>—</strong>
+        <small>暂无节点统计</small>
       </div>
       <div class="evidence-thumb">
         <span class="thumb-badge">3. SLA 达成率</span>

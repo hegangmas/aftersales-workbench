@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   SOP_CATEGORIES,
   buildEightStepProgress,
+  customerTypeLabel,
+  formatElapsedSeconds,
+  slaDurationLabel,
   slaPresentation,
+  summarizeHandleCount,
+  summaryStamp,
   ticketKindLabel,
+  ticketMark,
   urgencyPresentation
 } from './status'
 
@@ -28,7 +34,75 @@ describe('status.js V1.2 business rules', () => {
     expect(urgencyPresentation('urgent')).toEqual({ value: 'urgent', label: '紧急', tone: 'danger' })
     expect(SOP_CATEGORIES).toHaveLength(9)
     expect(SOP_CATEGORIES).not.toContain('其他')
-    expect(ticketKindLabel('second_call')).toBe('二次来电单')
+    expect(ticketKindLabel('second_call')).toBe('重开')
+    expect(ticketKindLabel('flow')).toBe('新单')
+    expect(ticketMark({ ticketKind: 'second_call' })).toEqual({ label: '重开', tone: 'danger' })
+    expect(ticketMark({ ticketKind: 'flow', compromiseFlag: 1 })).toEqual({ label: '妥协', tone: 'danger' })
+    expect(ticketMark({ ticketKind: 'second_call', compromiseFlag: true })).toEqual({ label: '妥协', tone: 'danger' })
+    expect(ticketMark({ ticketKind: 'new' })).toEqual({ label: '新单', tone: 'info' })
+  })
+
+  it('formats SLA remaining the same way under and over 24 hours', () => {
+    const now = new Date('2026-11-29T08:00:00Z')
+    expect(slaPresentation('2026-11-29 16:18:00', 'processing', '2026-11-29 16:00:00', now)).toEqual({
+      text: '剩余 18m',
+      overdue: false,
+      unaccepted: false
+    })
+    expect(slaPresentation('2026-11-29 18:15:00', 'processing', '2026-11-29 16:00:00', now)).toEqual({
+      text: '剩余 2h15m',
+      overdue: false,
+      unaccepted: false
+    })
+    expect(slaDurationLabel(-(115 * 60 + 57))).toBe('已超时 4天19小时')
+    expect(slaPresentation('2026-11-24 20:03:00', 'processing', '2026-11-24 10:00:00', now).text).toBe('已超时 4天19小时')
+    expect(slaPresentation('2026-11-29 16:00:00', 'closed', '2026-11-29 10:00:00', now)).toBeNull()
+  })
+
+  it('formats summary duration and keeps the assign timestamp off the lezhuang dispatch action', () => {
+    expect(formatElapsedSeconds(3 * 3600 + 5 * 60 + 45)).toBe('3小时5分45秒')
+    expect(formatElapsedSeconds(4 * 86400 + 19 * 3600)).toBe('4天19小时')
+    expect(summaryStamp('2026-11-25T16:37:35')).toBe('11-25 16:37:35')
+    const progress = buildEightStepProgress({
+      state: 'processing',
+      createdAt: '2026-11-25T16:37:35',
+      acceptedAt: '2026-11-25T19:43:20',
+      fieldOrders: [],
+      activities: [
+        { action: 'dispatch', createdAt: '2026-11-26T08:00:00' },
+        { action: 'assign', createdAt: '2026-11-25T17:05:00' },
+        { action: 'followup', createdAt: '2026-11-25T18:00:00' }
+      ]
+    })
+    expect(progress.steps[0].time).toBe('11-25 16:37')
+    expect(progress.steps[1].time).toBe('11-25 17:05')
+    expect(progress.steps[1].time).not.toBe('11-26 08:00')
+    expect(progress.steps[7].time).toBe('—')
+  })
+
+  it('maps legacy customer types onto the four Chinese labels and counts handling actions once each', () => {
+    expect(customerTypeLabel('station')).toBe('运营商')
+    expect(customerTypeLabel('retail')).toBe('个人车主')
+    expect(customerTypeLabel('oem')).toBe('车企客户')
+    expect(customerTypeLabel('dealer')).toBe('渠道商')
+    expect(customerTypeLabel('enterprise')).toBe('运营商')
+    expect(customerTypeLabel('project')).toBe('运营商')
+    expect(customerTypeLabel('mystery')).toBe('—')
+    const summary = summarizeHandleCount([
+      { action: 'create' },
+      { action: 'followup' },
+      { action: 'followup' },
+      { action: 'dispatch' },
+      { action: 'assign' },
+      { action: 'handoff' },
+      { action: 'suspend' },
+      { action: 'evidence' },
+      { action: 'quick_close' },
+      { action: 'close' }
+    ])
+    expect(summary.handleCount).toBe(8)
+    expect(summary.handleBreakdown.find(row => row.action === 'followup').count).toBe(2)
+    expect(summary.handleBreakdown.some(row => row.action === 'create')).toBe(false)
   })
 
   it('maps 6+1 states cleanly to 8-step milestone bar including suspended & remote skip', () => {

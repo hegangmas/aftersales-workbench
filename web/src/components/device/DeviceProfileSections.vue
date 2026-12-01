@@ -46,7 +46,7 @@
           <dt class="desc-grid__label">型号</dt>
           <dd class="desc-grid__value">
             <span>{{ textOrDash(device.model) }}</span>
-            <span v-if="device.productType" class="tag sub-tag">{{ device.productType }}</span>
+            <span v-if="showProductType()" class="tag sub-tag">{{ device.productType }}</span>
           </dd>
         </div>
         <div class="kv-item">
@@ -104,11 +104,11 @@
       <dl class="desc-grid">
         <div class="kv-item" :class="{ 'kv-degraded': isSourceDegraded('MES') && !device.manufacturedAt }">
           <dt class="desc-grid__label">出厂日期</dt>
-          <dd class="desc-grid__value mono">{{ device.manufacturedAt || (isSourceDegraded('MES') ? '暂缺（MES 降级）' : '—') }}</dd>
+          <dd class="desc-grid__value mono">{{ device.manufacturedAt || (isSourceDegraded('MES') ? 'MES 暂不可用，档案为缓存数据' : '—') }}</dd>
         </div>
         <div class="kv-item" :class="{ 'kv-degraded': isSourceDegraded('MES') && !device.mesBatch }">
           <dt class="desc-grid__label">MES 批次</dt>
-          <dd class="desc-grid__value mono">{{ device.mesBatch || (isSourceDegraded('MES') ? '暂缺（MES 降级）' : '—') }}</dd>
+          <dd class="desc-grid__value mono">{{ device.mesBatch || (isSourceDegraded('MES') ? 'MES 暂不可用，档案为缓存数据' : '—') }}</dd>
         </div>
         <div class="kv-item" :class="{ 'kv-degraded': isSourceDegraded('MES') }">
           <dt class="desc-grid__label">出厂检验结果</dt>
@@ -116,7 +116,7 @@
         </div>
         <div class="kv-item" :class="{ 'kv-degraded': isSourceDegraded('安装') && !device.installedAt }">
           <dt class="desc-grid__label">安装日期</dt>
-          <dd class="desc-grid__value mono">{{ device.installedAt || (isSourceDegraded('安装') ? '暂缺（安装系统降级）' : '—') }}</dd>
+          <dd class="desc-grid__value mono">{{ device.installedAt || (isSourceDegraded('安装') ? '安装系统暂不可用，档案为缓存数据' : '—') }}</dd>
         </div>
         <div class="kv-item">
           <dt class="desc-grid__label">程序版本</dt>
@@ -205,12 +205,12 @@
           class="tabular"
           :class="isSourceDegraded('乐装') ? 'badge badge--danger' : 'tag count-chip'"
         >
-          {{ isSourceDegraded('乐装') ? '乐装降级' : '共 ' + repairHistory.length + ' 条' }}
+          {{ isSourceDegraded('乐装') ? '智享乐装暂不可用' : '共 ' + repairHistory.length + ' 条' }}
         </span>
       </header>
 
       <div v-if="isSourceDegraded('乐装')" class="inline-alert error compact" role="status">
-        智享乐装接口当前降级不可用，历史维修记录暂无法同步（已标注数据缺口）。
+        智享乐装暂不可用，历史维修记录暂无法同步。
       </div>
 
       <div v-else-if="repairHistory.length" class="list-table">
@@ -325,24 +325,6 @@
 
       <div class="sub-columns">
         <div class="inset sub-card">
-          <h3>工单快速跳转</h3>
-          <div v-if="relatedProblems.length" class="quick-ticket-list">
-            <button
-              v-for="item in relatedProblems.slice(0, 6)"
-              :key="item.id"
-              type="button"
-              class="quick-ticket-item"
-              @click="$emit('open', item.id)"
-            >
-              <span class="mono order-link-text">{{ orderNumber(item) }}</span>
-              <span class="clip-text">{{ item.title }}</span>
-              <span class="badge badge--dot" :class="statusBadgeClass(displayStatus(item).tone)">{{ displayStatus(item).label }}</span>
-            </button>
-          </div>
-          <p v-else class="empty-inline">暂无关联工单</p>
-        </div>
-
-        <div class="inset sub-card">
           <h3>最近充电记录</h3>
           <ul v-if="chargingRecords.length" class="compact-list">
             <li v-for="(rec, idx) in chargingRecords" :key="rec.orderNo || idx">
@@ -375,7 +357,7 @@
 </template>
 
 <script setup>
-import { displayStatus, orderNumber } from '../../status'
+import { customerTypeLabel, displayStatus, orderNumber } from '../../status'
 import { textOrDash } from './deviceShared'
 
 const props = defineProps({
@@ -433,15 +415,10 @@ function statusBadgeClass(tone) {
   return ''
 }
 
-function customerTypeLabel(type) {
-  const map = {
-    retail: '零售客户',
-    enterprise: '政企 / 大客户',
-    project: '工程项目客户',
-    oem: '车企客户',
-    operator: '运营商客户'
-  }
-  return map[type] || textOrDash(type)
+function showProductType() {
+  const model = String(props.device?.model || '')
+  const type = String(props.device?.productType || '').trim()
+  return Boolean(type) && !model.includes(type)
 }
 
 function slaLabel(minutes) {
@@ -755,7 +732,7 @@ function slaLabel(minutes) {
 
 .sub-columns {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -772,48 +749,6 @@ function slaLabel(minutes) {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary, #4a5656);
-}
-
-.quick-ticket-list {
-  display: grid;
-  gap: 6px;
-}
-
-.quick-ticket-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-md, 8px);
-  background: var(--bg-surface, #ffffff);
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-}
-
-.quick-ticket-item:hover {
-  border-color: var(--brand-200, #99dbd2);
-  background: var(--brand-50, #e8f6f4);
-}
-
-.order-link-text {
-  color: var(--brand-700, #0f766e);
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  font-weight: 600;
-  flex: none;
-}
-
-.clip-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-primary, #152020);
 }
 
 .compact-list {

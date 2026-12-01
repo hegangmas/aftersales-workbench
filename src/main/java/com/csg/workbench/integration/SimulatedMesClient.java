@@ -15,11 +15,11 @@ public class SimulatedMesClient implements MesClient {
     public MesResult queryDevice(String sn, Map<String, Object> localRow, boolean simulateFailure, String queriedAt) {
         String ts = SourceStatus.resolveQueriedAt(queriedAt);
         if (simulateFailure) {
-            return MesResult.degraded(sn, "超时降级，已标注缺口", ts);
+            return MesResult.degraded(sn, UNAVAILABLE_NOTE, ts);
         }
         Object manufacturedAt = localRow == null ? null : localRow.get("manufacturedAt");
         Object mesBatch = localRow == null ? null : localRow.get("mesBatch");
         Object mesTestResult = localRow == null ? null : localRow.get("mesTestResult");
-        return MesResult.success(sn, manufacturedAt, mesBatch, mesTestResult, "已同步（模拟）", ts);
+        return MesResult.success(sn, manufacturedAt, mesBatch, mesTestResult, "已同步", ts);
     }
 }

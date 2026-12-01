@@ -1,5 +1,5 @@
 <template>
-  <!-- 顶部唯一搜索区 + 单源降级模拟 + 入口 B 触发 + 4 源状态条 -->
+  <!-- 顶部搜索区 + 调试单源失败入口 + 待补建单 + 4 源状态条 -->
   <section class="panel search-panel" aria-label="设备检索">
     <form class="search-bar" @submit.prevent="$emit('search')">
       <div class="search-input-wrap">
@@ -19,20 +19,20 @@
         >
       </div>
 
-      <div class="degrade-select-wrap">
-        <label class="degrade-label" for="fail-source-select">模拟单源降级</label>
+      <div v-if="debugMode" class="degrade-select-wrap">
+        <label class="degrade-label" for="fail-source-select">调试：指定数据源失败</label>
         <select
           id="fail-source-select"
           :value="failSource"
           class="degrade-select"
-          aria-label="模拟单源降级"
+          aria-label="调试：指定数据源失败"
           @change="onSelectFailSource"
         >
           <option value="">默认正常</option>
-          <option value="mes">模拟 MES 超时</option>
-          <option value="install">模拟安装不可用</option>
-          <option value="400">模拟 400 不可用</option>
-          <option value="lezhuang">模拟乐装不可用</option>
+          <option value="mes">MES 超时</option>
+          <option value="install">安装系统不可用</option>
+          <option value="400">400 不可用</option>
+          <option value="lezhuang">智享乐装不可用</option>
         </select>
       </div>
 
@@ -172,7 +172,7 @@
           <div class="source-pill-top">
             <span class="source-dot" aria-hidden="true"></span>
             <strong class="source-name">{{ src.name }}</strong>
-            <span class="source-badge">{{ src.ok ? '正常' : '降级缺口' }}</span>
+            <span class="source-badge">{{ src.ok ? '正常' : '暂不可用' }}</span>
           </div>
           <div class="source-note">{{ src.note || (src.ok ? '已同步' : '接口不可用') }}</div>
           <div v-if="src.queriedAt" class="source-time mono">{{ dateLabel(src.queriedAt) }}</div>
@@ -184,6 +184,7 @@
 
 <script setup>
 import { computed, reactive, watch } from 'vue'
+import { readDebugMode } from '../../composables/useDebugMode'
 import { dateLabel } from '../../status'
 import {
   CATEGORY_OPTIONS,
@@ -191,6 +192,8 @@ import {
   URGENCY_OPTIONS,
   createTicketFormState
 } from './deviceShared'
+
+const debugMode = readDebugMode()
 
 const props = defineProps({
   query: { type: String, default: '' },

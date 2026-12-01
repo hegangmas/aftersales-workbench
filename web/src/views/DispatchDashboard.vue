@@ -214,8 +214,9 @@ import DispatchAnalyticsRow from '../components/dispatch/DispatchAnalyticsRow.vu
 import { updateUserDuty } from '../api/workbench'
 import {
   avatarTone, channelLabel, displayStatus, initial, isUnowned, kindLabel,
-  orderNumber, roleLabel, shanghaiStamp, slaPresentation, stateCount
+  orderNumber, parseShanghaiEpoch, roleLabel, shanghaiStamp, slaPresentation, stateCount
 } from '../status'
+import { readDebugMode } from '../composables/useDebugMode'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -290,60 +291,43 @@ const PRIORITY_FILTER_OPTIONS = [
 ]
 
 const hasSummaryTotal = computed(() => props.summary !== null && props.summary.total !== undefined && props.summary.total !== null)
-const todayTotalDisplay = computed(() => (hasSummaryTotal.value ? Number(props.summary.total) : 32))
+const todayTotalDisplay = computed(() => (hasSummaryTotal.value ? Number(props.summary.total) : 0))
 const hasUnclaimedSummary = computed(() => Boolean(props.summary && props.summary.states && props.summary.states.unclaimed !== undefined))
 const unclaimedCountDisplay = computed(() => {
   if (hasUnclaimedSummary.value) return stateCount(props.summary, 'unclaimed')
   if (props.items.length) return props.items.filter(item => isUnowned(item) && !TERMINAL_STATES.has(item.state)).length
-  return 6
+  return 0
 })
 const hasSlaData = computed(() => props.items.some(item => item && item.slaDueAt))
 const overdueCountDisplay = computed(() => {
   if (hasSlaData.value) {
     return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
   }
-  return 2
+  return 0
 })
 const hasCompromiseData = computed(() => props.items.some(item => item && Object.prototype.hasOwnProperty.call(item, 'compromiseFlag')))
 const compromiseCountDisplay = computed(() => {
   if (hasCompromiseData.value) return props.items.filter(item => Number(item.compromiseFlag || 0) === 1 || item.compromiseFlag === true).length
-  return 3
+  return 0
 })
 
-function parseShanghaiEpoch(stamp) {
-  const match = String(stamp || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/)
-  if (!match) return null
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
-}
+const debugMode = readDebugMode()
 
 function formatSlaRemaining(item) {
   if (!item) return { label: '—', tone: 'none', overdue: false }
   if (item.state === 'closed') return { label: '已闭环', tone: 'closed', overdue: false }
   if (item.state === 'cancelled') return { label: '已取消', tone: 'closed', overdue: false }
   if (item.state === 'resolved') return { label: '已结案', tone: 'closed', overdue: false }
-  if (!item.slaDueAt || item.state === 'pending_assign') {
-    const pre = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
-    return { label: pre?.text || '待接单', tone: 'none', overdue: false }
-  }
-
+  const now = new Date(nowMs.value)
+  const pre = slaPresentation(item.slaDueAt, item.state, item.acceptedAt, now)
+  if (!pre) return { label: '—', tone: 'none', overdue: false }
+  if (pre.unaccepted) return { label: pre.text, tone: 'none', overdue: false }
+  if (pre.overdue) return { label: pre.text, tone: 'overdue', overdue: true }
   const dueEpoch = parseShanghaiEpoch(item.slaDueAt)
-  const nowEpoch = parseShanghaiEpoch(shanghaiStamp(new Date(nowMs.value)))
-  if (dueEpoch === null || nowEpoch === null) {
-    const fallback = slaPresentation(item.slaDueAt, item.state, item.acceptedAt)
-    return fallback ? { label: fallback.text, tone: fallback.overdue ? 'overdue' : 'normal', overdue: fallback.overdue } : { label: '—', tone: 'none', overdue: false }
-  }
-  const diffMins = Math.round((dueEpoch - nowEpoch) / 60000)
-  if (diffMins <= 0) {
-    const over = Math.abs(diffMins)
-    if (over >= 60) {
-      const h = Math.floor(over / 60), m = over % 60
-      return { label: m ? `已超时 ${h}h${m}m` : `已超时 ${h}h`, tone: 'overdue', overdue: true }
-    }
-    return { label: over === 0 ? '已到期' : `已超时 ${over}m`, tone: 'overdue', overdue: true }
-  }
-  if (diffMins < 60) return { label: `剩余 ${diffMins}m`, tone: diffMins <= 30 ? 'soon' : 'normal', overdue: false }
-  const h = Math.floor(diffMins / 60), m = diffMins % 60
-  return { label: m ? `剩余 ${h}h${m}m` : `剩余 ${h}h`, tone: diffMins <= 60 ? 'soon' : 'normal', overdue: false }
+  const nowEpoch = parseShanghaiEpoch(shanghaiStamp(now))
+  const diffMins = dueEpoch === null || nowEpoch === null ? 9999 : Math.round((dueEpoch - nowEpoch) / 60000)
+  if (diffMins < 60) return { label: pre.text, tone: diffMins <= 30 ? 'soon' : 'normal', overdue: false }
+  return { label: pre.text, tone: diffMins <= 60 ? 'soon' : 'normal', overdue: false }
 }
 
 function normalizeStatusFilterKey(row) {
@@ -447,12 +431,13 @@ function formatElapsedFromStamp(value) {
 
 const agentRows = computed(() => {
   if (!hasRealAssignees.value) {
+    if (!debugMode) return []
     return MOCK_AGENTS.map(item => {
       const status = mockDutyStates[item.username] || item.status
       return {
         username: item.username, roleLabel: item.roleLabel, status,
         statusLabel: DUTY_LABELS[status] || '就绪',
-        durationText: `状态时长（模拟）：${item.duration}`,
+        durationText: `状态时长：${item.duration}`,
         initial: initial(item.username), tone: avatarTone(item.username)
       }
     })

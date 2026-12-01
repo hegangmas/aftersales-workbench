@@ -219,7 +219,7 @@ public class DeviceService {
             projectCode == null ? "" : projectCode.trim(),
             projectName == null ? "" : projectName.trim(),
             address == null ? "" : address.trim(),
-            customerType == null ? "retail" : customerType.trim(),
+            CustomerTypes.canonical(customerType),
             slaMinutes <= 0 ? 120 : slaMinutes);
         if (sn != null && !sn.trim().isEmpty()) {
             devices.insertDevice(sn.trim(), customerId,
@@ -252,7 +252,7 @@ public class DeviceService {
         out.put("device", sn);
         out.put("sn", sn);
         out.put("matchCount", Integer.valueOf(matchCount));
-        out.put("source", "本地模拟主档（4源并行聚合）");
+        out.put("source", "设备主档");
         out.put("observedAt", now);
         out.put("fault", String.valueOf(row.get("currentStatus")) + "（" + String.valueOf(row.get("realtimeTelemetry")) + "）");
 
@@ -305,7 +305,7 @@ public class DeviceService {
             return mesClient.queryDevice(sn, row, fail, now);
         } catch (RuntimeException ex) {
             log.warn("MES client call failed for sn={}: {}", sn, ex.getMessage());
-            return MesResult.degraded(sn, "超时降级，已标注缺口", now);
+            return MesResult.degraded(sn, MesClient.UNAVAILABLE_NOTE, now);
         }
     }
 

@@ -18,7 +18,7 @@
               {{ opt.label }}
             </button>
           </div>
-          <span class="mock-badge">{{ channelUsingLiveData ? '实时' : '模拟' }}</span>
+          <span v-if="channelUsingLiveData" class="mock-badge">实时</span>
         </div>
       </header>
       <ul class="channel-bars">
@@ -41,7 +41,7 @@
       <header class="card-header trend-header">
         <div>
           <h2>升级与超时趋势</h2>
-          <p class="card-sub">升级工单与 SLA 超时对比（模拟）</p>
+          <p class="card-sub">升级工单与 SLA 超时对比</p>
         </div>
         <div class="range-switch" role="group" aria-label="趋势时间范围">
           <button
@@ -59,7 +59,6 @@
       <div class="trend-legend">
         <span class="legend-item"><i class="dot-pine"></i>升级工单数</span>
         <span class="legend-item"><i class="dot-danger"></i>超时工单数</span>
-        <span class="mock-badge">模拟</span>
       </div>
 
       <div class="svg-wrap">
@@ -97,7 +96,6 @@
           <select v-model="selectedMonth" class="month-select" aria-label="选择排班月份">
             <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
           </select>
-          <span class="mock-badge">模拟</span>
         </div>
       </header>
 

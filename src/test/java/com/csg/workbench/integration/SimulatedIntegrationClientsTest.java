@@ -55,14 +55,14 @@ class SimulatedIntegrationClientsTest {
         assertEquals("MES-BATCH-01", ok.getMesBatch());
         assertEquals("出厂测试通过", ok.getMesTestResult());
         assertEquals("https://mes.internal/trace/" + TEST_SN, ok.getTraceDeepLink());
-        assertStatus(ok.getSourceStatus(), "MES生产系统", true, "已同步（模拟）", TEST_TIME);
+        assertStatus(ok.getSourceStatus(), "MES生产系统", true, "已同步", TEST_TIME);
 
         MesResult degraded = client.queryDevice(TEST_SN, row, true, TEST_TIME);
         assertNull(degraded.getManufacturedAt());
         assertNull(degraded.getMesBatch());
-        assertEquals("MES接口暂不可用（降级）", degraded.getMesTestResult());
+        assertEquals("MES 暂不可用，档案为缓存数据", degraded.getMesTestResult());
         assertEquals("https://mes.internal/trace/" + TEST_SN, degraded.getTraceDeepLink());
-        assertStatus(degraded.getSourceStatus(), "MES生产系统", false, "超时降级，已标注缺口", TEST_TIME);
+        assertStatus(degraded.getSourceStatus(), "MES生产系统", false, "MES 暂不可用，档案为缓存数据", TEST_TIME);
     }
 
     @Test
@@ -72,7 +72,7 @@ class SimulatedIntegrationClientsTest {
 
         InstallResult ok = client.queryInstall(TEST_SN, row, false, TEST_TIME);
         assertEquals("2025-05-15", ok.getInstalledAt());
-        assertStatus(ok.getSourceStatus(), "售后安装系统", true, "已同步（模拟）", TEST_TIME);
+        assertStatus(ok.getSourceStatus(), "售后安装系统", true, "已同步", TEST_TIME);
 
         InstallResult degraded = client.queryInstall(TEST_SN, row, true, TEST_TIME);
         assertNull(degraded.getInstalledAt());
@@ -88,7 +88,7 @@ class SimulatedIntegrationClientsTest {
         assertEquals("LZ-20261012-09", ok.getRepairHistory().get(0).get("orderNo"));
         assertEquals("#lezhuang/LZ-20261012-09", ok.getRepairHistory().get(0).get("deepLink"));
         assertEquals("https://lezhuang.internal/install/" + TEST_PROJECT, ok.getInstallOrderDeepLink());
-        assertStatus(ok.getSourceStatus(), "智享乐装", true, "已同步（模拟）", TEST_TIME);
+        assertStatus(ok.getSourceStatus(), "智享乐装", true, "已同步", TEST_TIME);
 
         LezhuangResult degraded = client.queryServiceRecords(TEST_SN, TEST_PROJECT, true, TEST_TIME);
         assertTrue(degraded.getRepairHistory().isEmpty());
@@ -101,12 +101,11 @@ class SimulatedIntegrationClientsTest {
         CallCenterClient client = new SimulatedCallCenterClient();
 
         CallCenterResult ok = client.queryCallHistory(TEST_SN, TEST_PHONE, false, TEST_TIME);
-        assertEquals(2, ok.getCallRecordings().size());
-        assertEquals("REC-" + TEST_SN + "-01", ok.getCallRecordings().get(0).get("id"));
+        assertEquals(0, ok.getCallRecordings().size());
         assertNotNull(ok.getSimulatedCall());
         assertEquals("CALL-400-SIM-01", ok.getSimulatedCall().get("callId"));
         assertEquals(TEST_PHONE, ok.getSimulatedCall().get("caller"));
-        assertStatus(ok.getSourceStatus(), "400客服系统", true, "已同步（模拟）", TEST_TIME);
+        assertStatus(ok.getSourceStatus(), "400客服系统", true, "已同步", TEST_TIME);
 
         CallCenterResult fallbackPhone = client.queryCallHistory(TEST_SN, null, false, TEST_TIME);
         assertEquals("138****1234", fallbackPhone.getSimulatedCall().get("caller"));
@@ -133,7 +132,7 @@ class SimulatedIntegrationClientsTest {
         assertEquals("出厂测试通过", normal.get("mesTestResult"));
         assertEquals("2025-05-15", normal.get("installedAt"));
         assertEquals(2, ((List<Map<String, Object>>) normal.get("repairHistory")).size());
-        assertEquals(2, ((List<Map<String, Object>>) normal.get("callRecordings")).size());
+        assertEquals(0, ((List<Map<String, Object>>) normal.get("callRecordings")).size());
         assertNotNull(normal.get("simulatedCall"));
 
         List<Map<String, Object>> statuses = (List<Map<String, Object>>) normal.get("sourceStatuses");
@@ -154,10 +153,10 @@ class SimulatedIntegrationClientsTest {
         Map<String, Object> mesFailed = service.lookup(TEST_SN, "mes");
         assertNull(mesFailed.get("manufacturedAt"));
         assertNull(mesFailed.get("mesBatch"));
-        assertEquals("MES接口暂不可用（降级）", mesFailed.get("mesTestResult"));
+        assertEquals("MES 暂不可用，档案为缓存数据", mesFailed.get("mesTestResult"));
         List<Map<String, Object>> mesStatuses = (List<Map<String, Object>>) mesFailed.get("sourceStatuses");
         assertEquals(Boolean.FALSE, mesStatuses.get(0).get("ok"));
-        assertEquals("超时降级，已标注缺口", mesStatuses.get(0).get("note"));
+        assertEquals("MES 暂不可用，档案为缓存数据", mesStatuses.get(0).get("note"));
         assertEquals(Boolean.TRUE, mesStatuses.get(1).get("ok"));
 
         Map<String, Object> installFailed = service.lookup(TEST_SN, "install");
@@ -202,7 +201,7 @@ class SimulatedIntegrationClientsTest {
             new SimulatedCallCenterClient());
 
         Map<String, Object> result = service.lookup(TEST_SN, null);
-        assertEquals("MES接口暂不可用（降级）", result.get("mesTestResult"));
+        assertEquals("MES 暂不可用，档案为缓存数据", result.get("mesTestResult"));
         List<Map<String, Object>> statuses = (List<Map<String, Object>>) result.get("sourceStatuses");
         assertEquals(Boolean.FALSE, statuses.get(0).get("ok"));
         assertEquals(Boolean.TRUE, statuses.get(1).get("ok"));

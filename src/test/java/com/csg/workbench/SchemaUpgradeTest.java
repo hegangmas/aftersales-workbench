@@ -29,7 +29,14 @@ class SchemaUpgradeTest {
         String schema = "soongo_aftersales_empty_init_test";
         recreate(schema);
         migrateClasspath(schema);
-        assertEquals("12", latestVersion(schema));
+        assertEquals("13", latestVersion(schema));
+        try (Connection connection = DriverManager.getConnection(url(schema), user(), password());
+             Statement statement = connection.createStatement()) {
+            assertEquals("运营商", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-001'"));
+            assertEquals("个人车主", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-002'"));
+            assertEquals("车企客户", scalar(statement, "SELECT customer_type FROM customer_profile WHERE id = 'CUST-003'"));
+            assertEquals("1", scalar(statement, "SELECT sample_flag FROM customer_profile WHERE id = 'CUST-001'"));
+        }
         assertTrue(tableExists(schema, "problem"));
         assertTrue(tableExists(schema, "work_phone_device"));
         assertTrue(tableExists(schema, "work_phone_binding"));
@@ -91,7 +98,7 @@ class SchemaUpgradeTest {
             String changed = scalar(statement, "SELECT credentials_changed_at FROM account WHERE username = 'keptadmin'");
             assertTrue(changed != null && !changed.isEmpty());
         }
-        assertEquals("12", latestVersion(schema));
+        assertEquals("13", latestVersion(schema));
         assertTrue(tableExists(schema, "work_phone_device"));
         assertTrue(tableExists(schema, "evidence_item"));
         assertTrue(tableExists(schema, "sop_entry"));

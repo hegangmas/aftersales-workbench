@@ -18,6 +18,6 @@ public class SimulatedInstallClient implements InstallClient {
             return InstallResult.degraded("暂不可用", ts);
         }
         Object installedAt = localRow == null ? null : localRow.get("installedAt");
-        return InstallResult.success(installedAt, "已同步（模拟）", ts);
+        return InstallResult.success(installedAt, "已同步", ts);
     }
 }

@@ -62,7 +62,7 @@
       <div class="form-wrap">
         <BrandLogo class="welcome-logo" variant="teal" alt="" width="168px" />
         <h1 id="login-title">欢迎登录</h1>
-        <p class="subtitle">请使用坐席或管理员账号进入售后工作台</p>
+        <p class="subtitle">请使用授权账号登录售后工作台</p>
         <div v-if="error" ref="errorBanner" tabindex="-1" class="error-banner">
           <el-alert :title="error" type="error" :closable="false" show-icon />
         </div>

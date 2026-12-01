@@ -3,11 +3,11 @@
     <div class="kpi-card">
       <div class="kpi-head">
         <span class="kpi-label">今日工单</span>
-        <span class="mock-badge">{{ hasSummaryTotal ? '实时统计' : '模拟' }}</span>
+        <span class="mock-badge">{{ hasSummaryTotal ? '实时统计' : '暂无实时' }}</span>
       </div>
       <div class="kpi-value" :class="{ 'is-zero': todayTotalDisplay === 0 }">{{ todayTotalDisplay }}</div>
       <p class="kpi-sub">
-        {{ hasSummaryTotal ? '工作台全量累计工单池' : '未接入实时总量，展示演示基准' }}
+        {{ hasSummaryTotal ? '工作台全量累计工单池' : '暂无统计' }}
       </p>
     </div>
 
@@ -20,7 +20,7 @@
       <div class="kpi-head">
         <span class="kpi-label">待分配</span>
         <span class="mock-badge" :class="{ warn: unclaimedCountDisplay > 0 }">
-          {{ hasUnclaimedSummary ? '待认领池' : '模拟' }}
+          {{ hasUnclaimedSummary ? '待认领池' : '暂无实时' }}
         </span>
       </div>
       <div class="kpi-value" :class="{ warn: unclaimedCountDisplay > 0, 'is-zero': unclaimedCountDisplay === 0 }">
@@ -33,14 +33,14 @@
       <div class="kpi-head">
         <span class="kpi-label">处理中超时</span>
         <span class="mock-badge" :class="{ danger: overdueCountDisplay > 0 }">
-          {{ hasSlaData ? 'SLA 实时' : '模拟' }}
+          {{ hasSlaData ? 'SLA 实时' : '暂无实时' }}
         </span>
       </div>
       <div class="kpi-value" :class="{ danger: overdueCountDisplay > 0, 'is-zero': overdueCountDisplay === 0 }">
         {{ overdueCountDisplay }}
       </div>
       <p class="kpi-sub">
-        {{ hasSlaData ? '依据当前工单列表 SLA 时限统计' : '未加载 SLA 时限，展示模拟值' }}
+        {{ hasSlaData ? '依据当前工单列表 SLA 时限统计' : '暂无 SLA 时限' }}
       </p>
     </div>
 
@@ -48,12 +48,12 @@
       <div class="kpi-head">
         <span class="kpi-label">妥协工单</span>
         <span class="mock-badge" :class="{ warn: compromiseCountDisplay > 0 }">
-          {{ hasCompromiseData ? '实时统计' : '模拟' }}
+          {{ hasCompromiseData ? '实时统计' : '暂无实时' }}
         </span>
       </div>
       <div class="kpi-value" :class="{ 'is-zero': compromiseCountDisplay === 0 }">{{ compromiseCountDisplay }}</div>
       <p class="kpi-sub">
-        {{ hasCompromiseData ? '标记为妥协/特殊处理的工单数' : '暂无妥协标记数据，展示模拟值' }}
+        {{ hasCompromiseData ? '标记为妥协/特殊处理的工单数' : '暂无妥协标记' }}
       </p>
     </div>
   </div>

@@ -648,7 +648,7 @@ public class ProblemV11Service {
             if (mapper.countEvidences(id) < 1) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "换装处置需至少登记一条证据后再提交判定");
             }
-            approvalNote = "系统自动校验通过：证据已登记、在保状态有效、未超换装阈值（模拟自动审批）";
+            approvalNote = "系统自动校验通过：证据已登记、在保状态有效、未超换装阈值";
         }
         if (mapper.updateAssessment(id, grade, disposalType, approvalNote, expectedVersion) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, VERSION_CONFLICT);
@@ -677,11 +677,11 @@ public class ProblemV11Service {
         report.put("totalTickets", Integer.valueOf(total));
         report.put("closedTickets", Integer.valueOf(closed));
         report.put("channelBreakdown", mapper.channelBreakdown());
-        report.put("leakRateSimulated", "0.8%（模拟对账口径）");
+        report.put("leakRateSimulated", "—");
         report.put("avgAcceptMinutesSimulated", Integer.valueOf(18));
         report.put("slaPassRate", total == 0 ? "100%" : String.format("%.1f%%", (total - overdue) * 100.0 / total));
         report.put("replaceRate", total == 0 ? "0.0%" : String.format("%.1f%%", replace * 100.0 / total));
-        report.put("misjudgeRateSimulated", "1.2%（模拟复测口径）");
+        report.put("misjudgeRateSimulated", "—");
         report.put("compromiseRate", total == 0 ? "0.0%" : String.format("%.1f%%", compromise * 100.0 / total));
         report.put("devicePendingCount", Integer.valueOf(num(stats.get("devicePendingCount"))));
         report.put("slaOverdueCount", Integer.valueOf(overdue));

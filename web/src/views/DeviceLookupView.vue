@@ -1,6 +1,6 @@
 <template>
   <section class="device-lookup-page" aria-label="设备档案与建单">
-    <!-- 顶部唯一搜索区 + 单源降级模拟 + 入口 B 触发 + 4 源状态条 -->
+    <!-- 顶部搜索区 + 调试单源失败入口 + 待补建单 + 4 源状态条 -->
     <DeviceSearchHeader
       v-model:query="query"
       v-model:fail-source="failSource"
@@ -20,12 +20,12 @@
       @submit-pending="submitPendingOrder"
     />
 
-    <!-- 深链模拟地址提示条 -->
+    <!-- 外部系统链接提示条 -->
     <div v-if="deepLinkNotice" class="inline-alert info" role="status">
       <div>
         <strong>{{ deepLinkNotice.label }}：</strong>
         <code class="deep-link-code">{{ deepLinkNotice.url }}</code>
-        <span class="deep-link-sub">（模拟内部系统深链地址，可在生产环境单点直达对应单据）</span>
+        <span class="deep-link-sub">（外部系统链接，接入后可打开对应单据）</span>
       </div>
       <button type="button" class="btn btn--link" @click="deepLinkNotice = null">关闭</button>
     </div>

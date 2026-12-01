@@ -144,10 +144,10 @@ const statusInfo = computed(() => displayStatus(props.problem))
 const disposalText = computed(() => disposalLabel(props.problem?.disposalType) || '')
 
 const resolvedCustomer = computed(() =>
-  props.device?.customerName || snapshot.value?.customerName || props.problem?.customerName || '合肥滨湖示例充电站（模拟）'
+  props.device?.customerName || snapshot.value?.customerName || props.problem?.customerName || '—'
 )
 const resolvedAddress = computed(() =>
-  props.device?.siteAddress || snapshot.value?.siteAddress || props.problem?.siteAddress || '合肥市滨湖新区示例小区 3 栋地下车库（模拟）'
+  props.device?.siteAddress || snapshot.value?.siteAddress || props.problem?.siteAddress || '—'
 )
 const resolvedContactName = computed(() =>
   props.device?.contactName || snapshot.value?.contactName || props.problem?.contactName || '王经理'
@@ -159,7 +159,7 @@ const resolvedDeviceCode = computed(() =>
   props.problem?.device || props.device?.device || snapshot.value?.device || (isDevicePending.value ? '设备信息待补' : '未关联')
 )
 const resolvedProject = computed(() =>
-  props.device?.projectName || snapshot.value?.projectName || props.problem?.projectName || '合肥滨湖示范站运维项目（模拟）'
+  props.device?.projectName || snapshot.value?.projectName || props.problem?.projectName || '—'
 )
 
 const submittedTimeText = computed(() => {

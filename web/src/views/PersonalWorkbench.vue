@@ -28,16 +28,16 @@
     <header class="ws-head">
       <h2>受理工作台</h2>
       <span class="tk-no mono">{{ number }}</span>
+      <span class="mini-tag info handle-capsule" :title="handleTitle">第 {{ handleCount }} 次</span>
       <span class="status" :class="currentStatus.tone"><i></i>{{ currentStatus.label }}</span>
-      <span class="mini-tag" :class="ticketKindTone">{{ kindText }}</span>
+      <span class="mini-tag" :class="mark.tone">{{ mark.label }}</span>
       <button
         v-if="problem.originTicketNo"
         type="button"
         class="link"
         @click="$emit('open', problem.originTicketNo)"
       >原单 {{ problem.originTicketNo }}</button>
-      <span v-if="progressModel.anomaly" class="mini-tag danger">{{ progressModel.anomaly }}</span>
-      <span v-if="isCompromise" class="mini-tag danger">妥协工单</span>
+      <span v-if="progressModel.anomaly && progressModel.anomaly !== '已取消'" class="mini-tag danger">{{ progressModel.anomaly }}</span>
       <span style="flex:1;"></span>
       <span v-if="problem.lastRepairSummary" class="ws-last-repair muted">
         上次报修：{{ dateLabel(problem.lastRepairSummary.createdAt).slice(5, 16) }} ·
@@ -144,7 +144,7 @@
             <span class="muted">✎ 修改自动记录修改人</span>
           </div>
           <dl class="ws-kv">
-            <dt>工单号</dt><dd class="mono">{{ number }} · {{ kindText }}</dd>
+            <dt>工单号</dt><dd class="mono">{{ number }}</dd>
             <dt>故障大类</dt>
             <dd>
               <template v-if="editingField === 'category'">
@@ -162,7 +162,7 @@
                 <span v-if="lastFieldEdit" class="mod-by">{{ lastFieldEdit }}</span>
               </template>
             </dd>
-            <dt>故障节点</dt><dd class="muted">{{ problem.symptomTags || '—（只读降级）' }}</dd>
+            <dt>故障节点</dt><dd class="muted">{{ problem.symptomTags || '—' }}</dd>
             <dt>紧急度</dt>
             <dd>
               <template v-if="editingField === 'urgency'">
@@ -191,50 +191,16 @@
               <span v-if="problem.acceptedAt" class="muted">{{ dateLabel(problem.acceptedAt).slice(5, 16) }} 接单</span>
               <button v-if="unowned && !isTerminal" type="button" class="btn primary btn-xs" :disabled="busy" @click="$emit('assign-v11', '')">承接处理</button>
             </dd>
-            <dt>客户名称</dt>
-            <dd>
-              <template v-if="editingProfile === 'customerName'">
-                <div class="inline-edit-box">
-                  <input v-model="editProfileVal" class="text-input input-xs" maxlength="200">
-                  <button type="button" class="btn primary btn-xs" @click="saveProfileEdit('customerName')">保存</button>
-                  <button type="button" class="btn secondary btn-xs" @click="editingProfile = ''">取消</button>
-                </div>
-              </template>
-              <template v-else>
-                <span>{{ device?.customerName || '—' }}</span>
-                <button v-if="canEditDevice" type="button" class="pencil-btn" title="修改客户名称" @click="startProfileEdit('customerName', device?.customerName)">✎</button>
-              </template>
+            <dt class="archive-skip">客户档案</dt>
+            <dd class="archive-line">
+              <span>客户档案：{{ customerShortName }} · {{ customerTypeText }} · </span>
+              <button
+                type="button"
+                class="btn btn--link"
+                :disabled="!problem.device"
+                @click="problem.device && $emit('go-device', problem.device)"
+              >查档 ›</button>
             </dd>
-            <dt>联系人</dt>
-            <dd>
-              <template v-if="editingProfile === 'contactName'">
-                <div class="inline-edit-box">
-                  <input v-model="editProfileVal" class="text-input input-xs" maxlength="200">
-                  <button type="button" class="btn primary btn-xs" @click="saveProfileEdit('contactName')">保存</button>
-                  <button type="button" class="btn secondary btn-xs" @click="editingProfile = ''">取消</button>
-                </div>
-              </template>
-              <template v-else>
-                <span>{{ device?.contactName || '—' }}</span>
-                <button v-if="canEditDevice" type="button" class="pencil-btn" title="修改联系人" @click="startProfileEdit('contactName', device?.contactName)">✎</button>
-              </template>
-            </dd>
-            <dt>联系电话</dt>
-            <dd>
-              <template v-if="editingProfile === 'customerPhone'">
-                <div class="inline-edit-box">
-                  <input v-model="editProfileVal" class="text-input input-xs" maxlength="30">
-                  <button type="button" class="btn primary btn-xs" @click="saveProfileEdit('customerPhone')">保存</button>
-                  <button type="button" class="btn secondary btn-xs" @click="editingProfile = ''">取消</button>
-                </div>
-              </template>
-              <template v-else>
-                <span class="mono">{{ device?.customerPhone || '—' }}</span>
-                <button v-if="canEditDevice" type="button" class="pencil-btn" title="修改联系电话" @click="startProfileEdit('customerPhone', device?.customerPhone)">✎</button>
-              </template>
-            </dd>
-            <dt>客户类型</dt>
-            <dd class="muted">{{ customerTypeLabel }}（SLA {{ device?.slaMinutes || 120 }} 分钟 · 只读）</dd>
             <dt>描述</dt>
             <dd>
               <template v-if="editingField === 'description'">
@@ -306,8 +272,8 @@ import WorkbenchTimeBar from '../components/workbench/WorkbenchTimeBar.vue'
 import { findProblems, lookupDevice, updateProfileField } from '../api/workbench'
 import {
   SOP_CATEGORIES, URGENCY_OPTIONS, buildEightStepProgress, dateLabel,
-  displayStatus, evidenceTypeLabel, initial, isUnowned, orderNumber, slaPresentation,
-  ticketKindLabel, urgencyPresentation
+  customerTypeLabel, displayStatus, evidenceTypeLabel, handleCountTitle, initial, isUnowned,
+  orderNumber, slaPresentation, summarizeHandleCount, ticketMark, urgencyPresentation
 } from '../status'
 
 const props = defineProps({
@@ -360,12 +326,22 @@ const progressModel = computed(() => buildEightStepProgress(props.problem))
 const unowned = computed(() => isUnowned(props.problem))
 const ownerText = computed(() => unowned.value ? '待分配' : props.problem.owner)
 const isTerminal = computed(() => ['closed', 'cancelled', 'resolved'].includes(props.problem.state))
-const isCompromise = computed(() => Number(props.problem.compromiseFlag || 0) === 1 || props.problem.compromiseFlag === true)
 const sla = computed(() => slaPresentation(props.problem.slaDueAt, props.problem.state, props.problem.acceptedAt))
 const urgencyMeta = computed(() => urgencyPresentation(props.problem.urgency))
-const kindText = computed(() => ticketKindLabel(props.problem.ticketKind))
-const ticketKindTone = computed(() => props.problem.ticketKind === 'second_call' ? 'danger' : (props.problem.ticketKind === 'flow' ? 'warn' : 'info'))
-const customerTypeLabel = computed(() => ({ dealer: '经销商', enterprise: '大客户', retail: '个人/零售' }[device.value?.customerType] || device.value?.customerType || '普通客户'))
+const mark = computed(() => ticketMark(props.problem))
+const handleSummary = computed(() => {
+  if (Array.isArray(props.problem.handleBreakdown) || Number.isFinite(Number(props.problem.handleCount))) {
+    return {
+      handleCount: Number(props.problem.handleCount || 0),
+      handleBreakdown: props.problem.handleBreakdown || []
+    }
+  }
+  return summarizeHandleCount(props.problem.activities)
+})
+const handleCount = computed(() => handleSummary.value.handleCount)
+const handleTitle = computed(() => handleCountTitle(handleSummary.value.handleBreakdown))
+const customerShortName = computed(() => device.value?.customerName || '—')
+const customerTypeText = computed(() => customerTypeLabel(device.value?.customerType))
 
 const lastFieldEdit = computed(() => {
   const acts = (props.problem.activities || []).filter(a => a.action === 'edit_field')
@@ -384,10 +360,7 @@ const device = ref(null)
 const deviceLoading = ref(false)
 const history = ref([])
 const deviceError = ref('')
-const callRecordings = computed(() => device.value?.callRecordings || [
-  { id: 'REC-01', time: '11-25 10:22', title: '建单通话录音', duration: '03:41', caller: device.value?.customerPhone || '138****6621' },
-  { id: 'REC-02', time: '11-25 10:45', title: '回访跟进录音', duration: '01:52', caller: device.value?.customerPhone || '138****6621' }
-])
+const callRecordings = computed(() => (Array.isArray(device.value?.callRecordings) ? device.value.callRecordings : []))
 
 let reqSeq = 0
 async function loadRelated() {

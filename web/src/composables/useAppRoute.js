@@ -58,12 +58,19 @@ export function useAppRoute({
     view.value = 'pool'
   }
 
+  function withDebug(params) {
+    if (new URLSearchParams(location.search).get('debug') === '1') params.set('debug', '1')
+    return params
+  }
+
   function syncUrl(push = false) {
     if (!account.value) {
-      history.replaceState(null, '', location.pathname)
+      const keepDebug = new URLSearchParams(location.search).get('debug') === '1'
+      const target = keepDebug ? location.pathname + '?debug=1' : location.pathname
+      if ((location.pathname + location.search) !== target) history.replaceState(null, '', target)
       return
     }
-    const params = new URLSearchParams()
+    const params = withDebug(new URLSearchParams())
     if (view.value === 'detail' && problem.value) {
       params.set('problem', orderNumber(problem.value))
     } else {

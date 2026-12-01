@@ -146,6 +146,7 @@ public class ProblemService {
         problem.put("callbackResults", mapper.callbackResults(id));
         List<Map<String, Object>> activities = mapper.listActivities(id);
         problem.put("activities", activities);
+        problem.putAll(HandleCounter.summarize(activities));
         List<Map<String, Object>> ownershipEvents = mapper.ownershipEvents(id);
         problem.put("ownershipEvents", ownershipEvents);
         problem.put("evidences", mapper.listEvidences(id));
@@ -665,7 +666,7 @@ public class ProblemService {
             if (mapper.countEvidences(id) < 1) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "换装处置需至少登记一条证据后再提交判定");
             }
-            approvalNote = "系统自动校验通过：证据已登记、在保状态有效、未超换装阈值（模拟自动审批）";
+            approvalNote = "系统自动校验通过：证据已登记、在保状态有效、未超换装阈值";
         }
         if (mapper.updateAssessment(id, grade, disposalType, approvalNote, row.version) != 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, VERSION_CONFLICT);

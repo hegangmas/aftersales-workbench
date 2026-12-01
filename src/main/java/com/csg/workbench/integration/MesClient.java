@@ -8,6 +8,7 @@ import java.util.Map;
 public interface MesClient {
 
     String SOURCE_NAME = "MES生产系统";
+    String UNAVAILABLE_NOTE = "MES 暂不可用，档案为缓存数据";
 
     /**
      * 查询设备在 MES 系统的生产批次与出厂测试信息。
@@ -44,7 +45,7 @@ public interface MesClient {
             return new MesResult(
                 null,
                 null,
-                "MES接口暂不可用（降级）",
+                UNAVAILABLE_NOTE,
                 buildTraceDeepLink(sn),
                 SourceStatus.of(SOURCE_NAME, false, note, queriedAt));
         }
