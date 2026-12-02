@@ -16,7 +16,7 @@
   <article v-else class="wb-page">
     <div v-if="problem.devicePending" class="dup-alert" style="margin-bottom:12px;">
       <strong>设备信息待补（未补齐前禁止派单、禁止换装）</strong>
-      <form v-if="!isTerminal && (canProcess || (!isEngineer && !['provider', 'oem'].includes(role)))" class="inline-bind" @submit.prevent="submitBind">
+      <form v-if="!isTerminal && (canProcess || (!isEngineer && !isExternalRole(role)))" class="inline-bind" @submit.prevent="submitBind">
         <input v-model="bindSn" class="text-input" placeholder="输入已核实的桩SN（如 SIM-AC-001）" required>
         <button class="btn primary btn-sm" type="submit" :disabled="busy || !bindSn.trim()">补齐设备档案</button>
       </form>
@@ -284,9 +284,10 @@ import WorkbenchProgressBar from '../components/workbench/WorkbenchProgressBar.v
 import WorkbenchSopSidebar from '../components/workbench/WorkbenchSopSidebar.vue'
 import WorkbenchTimeBar from '../components/workbench/WorkbenchTimeBar.vue'
 import { findProblems, lookupDevice, updateProfileField } from '../api/workbench'
+import { canSee, isAdminMenuRole, isExternalRole } from '../nav/menuConfig'
 import {
   SOP_CATEGORIES, URGENCY_OPTIONS, buildEightStepProgress, dateLabel,
-  customerTypeLabel, displayStatus, evidenceTypeLabel, handleCountTitle, initial, isUnowned,
+  customerTypeLabel, displayStatus, evidenceTypeLabel, handleCountTitle, initial, isTerminalState, isUnowned,
   orderNumber, slaPresentation, summarizeHandleCount, ticketMark, urgencyPresentation
 } from '../status'
 
@@ -331,15 +332,15 @@ const canEditDevice = computed(() => perms.value.includes('action.device-edit'))
 const canDispatch = computed(() => perms.value.includes('action.dispatch'))
 const canAssignOthers = computed(() => perms.value.includes('action.assign-others'))
 const canExempt = computed(() => perms.value.includes('action.evidence-exempt'))
-const canAccept = computed(() => ['admin', 'dispatcher', 'quality'].includes(role.value))
-const canSeeDevice = computed(() => !['engineer', 'provider', 'oem'].includes(role.value))
+const canAccept = computed(() => isAdminMenuRole(role.value))
+const canSeeDevice = computed(() => canSee(role.value, 'device'))
 
 const number = computed(() => orderNumber(props.problem))
 const currentStatus = computed(() => displayStatus(props.problem))
 const progressModel = computed(() => buildEightStepProgress(props.problem))
 const unowned = computed(() => isUnowned(props.problem))
 const ownerText = computed(() => unowned.value ? '待分配' : props.problem.owner)
-const isTerminal = computed(() => ['closed', 'cancelled', 'resolved'].includes(props.problem.state))
+const isTerminal = computed(() => isTerminalState(props.problem.state))
 const sla = computed(() => slaPresentation(props.problem.slaDueAt, props.problem.state, props.problem.acceptedAt))
 const urgencyMeta = computed(() => urgencyPresentation(props.problem.urgency))
 const mark = computed(() => ticketMark(props.problem))

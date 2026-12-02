@@ -3,6 +3,7 @@ package com.csg.workbench.callbridge;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,13 +54,15 @@ class CallBridgeRecordingServiceTest {
     private CallBridgeEventHub events;
 
     private CallBridgeProperties properties;
+    private CallBridgeRecordingStorage storage;
     private CallBridgeRecordingService service;
 
     @BeforeEach
     void setup() {
         properties = new CallBridgeProperties();
         properties.setRecordingsDir(tempDir.resolve("recordings").toString());
-        service = new CallBridgeRecordingService(mapper, problems, devices, events, properties);
+        storage = new CallBridgeRecordingStorage(properties);
+        service = new CallBridgeRecordingService(mapper, problems, devices, events, storage);
     }
 
     @Test
@@ -193,5 +196,28 @@ class CallBridgeRecordingServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
             () -> CallBridgePhoneServlet.writeLimitedToTempFile(oversizedStream));
         assertEquals("too large", ex.getMessage());
+    }
+
+    @Test
+    void storageGuardsAgainstPathEscapeAndResolvesMimeTypes() throws Exception {
+        IllegalStateException escapeEx = assertThrows(IllegalStateException.class,
+            () -> storage.writeBytes(7L, "sub/../../escape.mp3", "bad".getBytes(StandardCharsets.UTF_8)));
+        assertEquals("recording path escaped", escapeEx.getMessage());
+
+        Path outside = tempDir.resolve("outside.mp3");
+        Files.write(outside, "outside".getBytes(StandardCharsets.UTF_8));
+        assertNull(storage.storedFile(Collections.<String, Object>singletonMap("filePath", outside.toString())));
+        assertNull(storage.storedFile(Collections.<String, Object>singletonMap("filePath", tempDir.resolve("recordings").toString())));
+
+        Path inside = storage.writeBytes(8L, "sample.mp3", "inside".getBytes(StandardCharsets.UTF_8));
+        assertEquals(inside, storage.storedFile(Collections.<String, Object>singletonMap("filePath", inside.toString())));
+
+        assertEquals("audio/mpeg", storage.mime("call.MP3"));
+        assertEquals("audio/mp4", storage.mime("voice.m4a"));
+        assertEquals("audio/aac", storage.mime("voice.aac"));
+        assertEquals("audio/wav", storage.mime("voice.wav"));
+        assertEquals("audio/ogg", storage.mime("voice.ogg"));
+        assertEquals("audio/amr", storage.mime("voice.amr"));
+        assertEquals("application/octet-stream", storage.mime("voice.bin"));
     }
 }

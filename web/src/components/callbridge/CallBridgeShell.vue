@@ -107,6 +107,7 @@ import { phoneTelemetry } from '../../callbridge/phoneTelemetry'
 import CallBridgePhoneStatus from './CallBridgePhoneStatus.vue'
 import CallBridgeSetupGuide from './CallBridgeSetupGuide.vue'
 import { callTypeLabel, connectionLabel, ringingKey, shouldOpenRinging } from '../../callbridge/live'
+import { canSee } from '../../nav/menuConfig'
 
 const props = defineProps({
   role: { type: String, default: '' }
@@ -138,7 +139,7 @@ function openGuideFromPanel() {
 let stopEvents = null
 let timer = null
 
-const supervisor = computed(() => props.role === 'admin' || props.role === 'dispatcher')
+const supervisor = computed(() => canSee(props.role, 'dispatch'))
 const online = computed(() => phoneTelemetry(snapshot.value).online)
 const label = computed(() => connectionLabel(snapshot.value))
 const pendingCount = computed(() => drafts.value.filter(item => item.status === 'pending').length)

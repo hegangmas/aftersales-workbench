@@ -16,6 +16,51 @@ const LEGACY_STATE_MAP = Object.keys(statusContract.legacyDisplayMap).reduce((ac
 
 const DISPLAY_STATUS_MAP = Object.assign({}, V11_STATE_MAP, LEGACY_STATE_MAP)
 
+const V11_TERMINAL_STATES = new Set(
+  statusContract.v11States.filter(item => item.terminal).map(item => item.code)
+)
+
+export const TERMINAL_STATES = new Set([
+  ...V11_TERMINAL_STATES,
+  ...Object.keys(statusContract.legacyDisplayMap).filter(code =>
+    V11_TERMINAL_STATES.has(statusContract.legacyDisplayMap[code]?.v11Semantic)
+  )
+])
+
+export function isTerminalState(state) {
+  return Boolean(state && TERMINAL_STATES.has(state))
+}
+
+export const STATUS_FILTER_OPTIONS = statusContract.v11States.map(item => ({
+  value: item.code,
+  label: item.label
+}))
+
+const LEGACY_TO_V11 = Object.keys(statusContract.legacyDisplayMap).reduce((acc, code) => {
+  acc[code] = statusContract.legacyDisplayMap[code].v11Semantic
+  return acc
+}, {
+  unclaimed: 'pending_assign',
+  fieldPending: 'pending_callback',
+  fieldActive: 'pending_callback'
+})
+
+export function normalizeStatusFilterKey(row) {
+  if (!row) return ''
+  const item = row.item || row
+  const state = item?.state || ''
+  const sid = row.status?.id || ''
+  if (row.unowned && !isTerminalState(state)) return 'pending_assign'
+  if (sid === 'unclaimed' || state === 'pending_assign') return 'pending_assign'
+  if (state === 'cancelled' || sid === 'cancelled') return 'cancelled'
+  if (V11_STATE_MAP[state]) return state
+  if (LEGACY_TO_V11[state]) return LEGACY_TO_V11[state]
+  if (V11_STATE_MAP[sid]) return sid
+  if (LEGACY_TO_V11[sid]) return LEGACY_TO_V11[sid]
+  if (isTerminalState(state) || isTerminalState(sid)) return 'closed'
+  return sid || state
+}
+
 export const BUCKET_LABELS = Object.assign(
   { '': statusContract.buckets.virtualLabels[''] || '全部' },
   statusContract.v11States.reduce((acc, item) => {
@@ -54,7 +99,7 @@ export function isUnowned(item) {
 
 export function displayStatus(item) {
   if (!item) return { id: '', label: '', tone: 'closed' }
-  if (isUnowned(item) && !['resolved', 'closed', 'cancelled'].includes(item.state)) {
+  if (isUnowned(item) && !isTerminalState(item.state)) {
     return {
       id: 'unclaimed',
       label: statusContract.buckets.virtualLabels.unclaimed,
@@ -87,7 +132,7 @@ export function rowAction(item) {
   if (status.id === 'fieldPending') return { id: 'field', label: '关联现场单' }
   if (status.id === 'fieldActive') return { id: 'receipt', label: '记录回执' }
   if (status.id === 'verify') return { id: 'callback', label: '回访确认' }
-  if (['resolved', 'closed', 'cancelled', 'answered', 'referred'].includes(status.id)) return { id: 'view', label: '查看' }
+  if (isTerminalState(status.id)) return { id: 'view', label: '查看' }
   return { id: 'note', label: '跟进' }
 }
 
@@ -186,7 +231,7 @@ export function slaDurationLabel(diffMinutes) {
 }
 
 export function slaPresentation(slaDueAt, state, acceptedAt, now = new Date()) {
-  if (['closed', 'resolved', 'cancelled'].includes(state)) return null
+  if (isTerminalState(state)) return null
   if (state === 'pending_assign' || (!acceptedAt && !slaDueAt)) {
     return { text: '待接单', overdue: false, unaccepted: true }
   }

@@ -12,6 +12,18 @@ export const INTERNAL_ROLES = ['admin', 'dispatcher', 'operator', 'engineer', 'q
 export const EXTERNAL_ROLES = ['provider', 'oem']
 export const ADMIN_MENU_ROLES = ['admin', 'dispatcher', 'quality']
 
+export function isExternalRole(role) {
+  return EXTERNAL_ROLES.includes(role)
+}
+
+export function isInternalRole(role) {
+  return INTERNAL_ROLES.includes(role)
+}
+
+export function isAdminMenuRole(role) {
+  return ADMIN_MENU_ROLES.includes(role)
+}
+
 export const WORK_MENUS = [
   { key: 'dispatch', label: '调度大屏', icon: 'dashboard' },
   { key: 'pool', label: '统一工单池', operatorLabel: '全量工单查询', icon: 'pool' },

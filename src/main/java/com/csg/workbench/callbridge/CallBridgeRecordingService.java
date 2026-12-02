@@ -2,11 +2,8 @@ package com.csg.workbench.callbridge;
 
 import com.csg.workbench.device.DeviceService;
 import com.csg.workbench.problem.ProblemMapper;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,8 +15,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -30,15 +25,15 @@ public class CallBridgeRecordingService {
     private final ProblemMapper problems;
     private final DeviceService devices;
     private final CallBridgeEventHub events;
-    private final CallBridgeProperties properties;
+    private final CallBridgeRecordingStorage storage;
 
     public CallBridgeRecordingService(CallBridgeMapper mapper, ProblemMapper problems, DeviceService devices,
-                                      CallBridgeEventHub events, CallBridgeProperties properties) {
+                                      CallBridgeEventHub events, CallBridgeRecordingStorage storage) {
         this.mapper = mapper;
         this.problems = problems;
         this.devices = devices;
         this.events = events;
-        this.properties = properties;
+        this.storage = storage;
     }
 
     @Transactional
@@ -47,7 +42,7 @@ public class CallBridgeRecordingService {
         return ingestInternal(deviceId, phone, callType, durationSec, fileName, bytes.length, callTimestamp, new TargetWriter() {
             @Override
             public Path write(long recordId, String safeName) {
-                return writeFile(recordId, safeName, bytes);
+                return storage.writeBytes(recordId, safeName, bytes);
             }
         });
     }
@@ -59,7 +54,7 @@ public class CallBridgeRecordingService {
         return ingestInternal(deviceId, phone, callType, durationSec, fileName, size, callTimestamp, new TargetWriter() {
             @Override
             public Path write(long recordId, String safeName) {
-                return moveOrCopyFile(recordId, safeName, sourceFile);
+                return storage.moveOrCopy(recordId, safeName, sourceFile);
             }
         });
     }
@@ -186,11 +181,11 @@ public class CallBridgeRecordingService {
         if (!canListen(username, record)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权收听该录音");
         }
-        Path file = storedFile(record);
+        Path file = storage.storedFile(record);
         if (file == null || !Files.isRegularFile(file)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "录音文件不存在");
         }
-        return new StoredAudio(file, mime(file.getFileName().toString()));
+        return new StoredAudio(file, storage.mime(file.getFileName().toString()));
     }
 
     public Map<String, Object> board(String username) {
@@ -393,100 +388,6 @@ public class CallBridgeRecordingService {
         mapper.lockDevice(deviceId);
     }
 
-    private Path resolveTarget(long recordId, String safeName) {
-        try {
-            Path root = Paths.get(properties.getRecordingsDir()).toAbsolutePath().normalize();
-            Files.createDirectories(root);
-            Path target = root.resolve(recordId + "_" + safeName).normalize();
-            if (!target.startsWith(root)) {
-                throw new IllegalStateException("recording path escaped");
-            }
-            return target;
-        } catch (IOException ex) {
-            throw new IllegalStateException("recording write failed", ex);
-        }
-    }
-
-    private Path writeFile(long recordId, String safeName, final byte[] bytes) {
-        return writeTargetFile(recordId, safeName, new PathWriter() {
-            @Override
-            public void writeTo(Path target) throws IOException {
-                Files.write(target, bytes);
-            }
-        });
-    }
-
-    private Path moveOrCopyFile(long recordId, String safeName, final Path sourceFile) {
-        if (sourceFile == null || !Files.isRegularFile(sourceFile)) {
-            throw new IllegalStateException("recording source missing");
-        }
-        return writeTargetFile(recordId, safeName, new PathWriter() {
-            @Override
-            public void writeTo(Path target) throws IOException {
-                try {
-                    Files.move(sourceFile, target, StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException moveEx) {
-                    Files.copy(sourceFile, target, StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-        });
-    }
-
-    private Path writeTargetFile(long recordId, String safeName, PathWriter writer) {
-        Path target = resolveTarget(recordId, safeName);
-        boolean createdNew = !Files.exists(target);
-        if (createdNew) {
-            deleteOnRollback(target);
-        }
-        try {
-            writer.writeTo(target);
-            return target;
-        } catch (IOException ex) {
-            if (createdNew) {
-                try {
-                    Files.deleteIfExists(target);
-                } catch (IOException ignored) {
-                }
-            }
-            throw new IllegalStateException("recording write failed", ex);
-        }
-    }
-
-    private void deleteOnRollback(final Path target) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        Files.deleteIfExists(target);
-                    } catch (IOException ex) {
-                        log.warn("failed to cleanup rolled-back recording file: {}", target.getFileName());
-                    }
-                }
-            }
-        });
-    }
-
-    private Path storedFile(Map<String, Object> record) {
-        try {
-            Path root = Paths.get(properties.getRecordingsDir()).toAbsolutePath().normalize();
-            String stored = CallBridgeViews.text(record.get("filePath"));
-            if (stored.isEmpty()) {
-                return null;
-            }
-            Path file = Paths.get(stored).toAbsolutePath().normalize();
-            if (!file.startsWith(root)) {
-                return null;
-            }
-            return file;
-        } catch (RuntimeException ex) {
-            return null;
-        }
-    }
-
     private CustomerSnap lookup(String phone) {
         CustomerSnap snap = new CustomerSnap();
         if (phone == null || phone.isEmpty()) {
@@ -599,29 +500,6 @@ public class CallBridgeRecordingService {
         return value.trim();
     }
 
-    private static String mime(String fileName) {
-        String lower = fileName.toLowerCase();
-        if (lower.endsWith(".mp3")) {
-            return "audio/mpeg";
-        }
-        if (lower.endsWith(".m4a")) {
-            return "audio/mp4";
-        }
-        if (lower.endsWith(".aac")) {
-            return "audio/aac";
-        }
-        if (lower.endsWith(".wav")) {
-            return "audio/wav";
-        }
-        if (lower.endsWith(".ogg")) {
-            return "audio/ogg";
-        }
-        if (lower.endsWith(".amr")) {
-            return "audio/amr";
-        }
-        return "application/octet-stream";
-    }
-
     /**
      * 通话中心最近记录。管理员和调度看全部；其他内部角色只看本人通话。
      * 本人通话与试听相同：当前有效绑定的设备上、创建时间不早于 boundAt 的记录，以及草稿 account_username 为本人的记录。
@@ -694,9 +572,5 @@ public class CallBridgeRecordingService {
 
     private interface TargetWriter {
         Path write(long recordId, String safeName);
-    }
-
-    private interface PathWriter {
-        void writeTo(Path target) throws IOException;
     }
 }

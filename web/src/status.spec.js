@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   SOP_CATEGORIES,
+  STATUS_FILTER_OPTIONS,
   buildEightStepProgress,
   customerTypeLabel,
   dispatchEvidenceGap,
   formatElapsedSeconds,
+  isTerminalState,
+  normalizeStatusFilterKey,
   slaDurationLabel,
   slaPresentation,
   summarizeHandleCount,
@@ -146,5 +149,40 @@ describe('status.js V1.2 business rules', () => {
     expect(dispatchEvidenceGap({ evidences: [{ evidenceType: 'photo' }, { evidenceType: 'site_compare' }] })).toEqual([])
     expect(suspendCountOf({ suspendCount: 3 })).toBe(3)
     expect(suspendCountOf({ activities: [{ action: 'suspend' }, { action: 'suspend' }, { action: 'followup' }] })).toBe(2)
+  })
+
+  it('derives 6+1 STATUS_FILTER_OPTIONS, terminal states, and normalized filter keys from contract', () => {
+    expect(STATUS_FILTER_OPTIONS).toEqual([
+      { value: 'pending_assign', label: '待分配' },
+      { value: 'processing', label: '处理中' },
+      { value: 'suspended', label: '挂起' },
+      { value: 'pending_callback', label: '待回传' },
+      { value: 'pending_accept', label: '待验收' },
+      { value: 'closed', label: '已闭环' },
+      { value: 'cancelled', label: '已取消' }
+    ])
+
+    expect(isTerminalState('closed')).toBe(true)
+    expect(isTerminalState('cancelled')).toBe(true)
+    expect(isTerminalState('resolved')).toBe(true)
+    expect(isTerminalState('answered')).toBe(true)
+    expect(isTerminalState('referred')).toBe(true)
+    expect(isTerminalState('processing')).toBe(false)
+    expect(isTerminalState('pending_assign')).toBe(false)
+    expect(isTerminalState('')).toBe(false)
+    expect(isTerminalState(null)).toBe(false)
+
+    expect(normalizeStatusFilterKey({ unowned: true, item: { state: 'processing' }, status: { id: 'unclaimed' } })).toBe('pending_assign')
+    expect(normalizeStatusFilterKey({ item: { state: 'pending_assign' } })).toBe('pending_assign')
+    expect(normalizeStatusFilterKey({ item: { state: 'open' }, status: { id: 'open' } })).toBe('processing')
+    expect(normalizeStatusFilterKey({ item: { state: 'triage' }, status: { id: 'triage' } })).toBe('processing')
+    expect(normalizeStatusFilterKey({ item: { state: 'waiting' }, status: { id: 'waiting' } })).toBe('suspended')
+    expect(normalizeStatusFilterKey({ item: { state: 'field' }, status: { id: 'fieldPending' } })).toBe('pending_callback')
+    expect(normalizeStatusFilterKey({ item: { state: 'field' }, status: { id: 'fieldActive' } })).toBe('pending_callback')
+    expect(normalizeStatusFilterKey({ item: { state: 'verify' }, status: { id: 'verify' } })).toBe('pending_accept')
+    expect(normalizeStatusFilterKey({ item: { state: 'cancelled' }, status: { id: 'cancelled' } })).toBe('cancelled')
+    expect(normalizeStatusFilterKey({ item: { state: 'resolved' }, status: { id: 'resolved' } })).toBe('closed')
+    expect(normalizeStatusFilterKey({ item: { state: 'answered' }, status: { id: 'answered' } })).toBe('closed')
+    expect(normalizeStatusFilterKey({ unowned: true, item: { state: 'closed' }, status: { id: 'closed' } })).toBe('closed')
   })
 })

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -167,6 +168,55 @@ class ProblemV11ServiceTest {
 
         service.updateFieldsV11(ID, "枪锁卡滞·枪头", "urgent", null, 4, "fields-key-01");
         verify(mapper).insertActivity(eq(ID), eq("dispatcher"), eq("edit_field"), anyString());
+    }
+
+    @Test
+    void reopenIsIdempotentAndRejectsConflictingPayloadOnSameRequestId() {
+        Map<String, Object> closedTicket = new LinkedHashMap<String, Object>();
+        closedTicket.put("state", ProblemStateMachine.CLOSED);
+        closedTicket.put("ticketNo", "GD202612020001");
+        closedTicket.put("title", "无法充电");
+        closedTicket.put("category", "无法充电·桩体");
+        closedTicket.put("channel", "400");
+        closedTicket.put("description", "插枪无响应");
+        closedTicket.put("device", "SIM-AC-001");
+        closedTicket.put("customerId", "CUST-1");
+        closedTicket.put("devicePending", Integer.valueOf(0));
+        closedTicket.put("urgency", "medium");
+        closedTicket.put("snapshotJson", "{}");
+        when(mapper.findProblem(ID)).thenReturn(closedTicket);
+        when(mapper.currentSequence(anyString())).thenReturn(2);
+        when(mapper.commandProblem("reopen-key-01")).thenReturn(null);
+
+        Map<String, String> first = service.reopen(ID, " 客户二次进线 ", "reopen-key-01");
+        String newId = first.get("id");
+        String newTicketNo = first.get("ticketNo");
+        String expectedDigest = ProblemService.digest("v11-reopen", ID, "客户二次进线");
+
+        verify(mapper, times(1)).insertProblemV11(eq(newId), eq(newTicketNo), anyString(), anyString(), anyString(),
+            anyString(), eq(ProblemStateMachine.PENDING_ASSIGN), eq("early"), eq("SIM-AC-001"), eq("CUST-1"),
+            eq(0), eq("medium"), eq("dispatcher"), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.isNull(), eq("{}"), eq(ID), eq("second_call"), eq("GD202612020001"));
+        verify(mapper).insertCommandIfAbsent("reopen-key-01", expectedDigest, newId);
+
+        Map<String, Object> reopenedRow = new LinkedHashMap<String, Object>();
+        reopenedRow.put("id", newId);
+        reopenedRow.put("ticketNo", newTicketNo);
+        when(mapper.commandProblem("reopen-key-01")).thenReturn(newId);
+        when(mapper.commandDigest("reopen-key-01")).thenReturn(expectedDigest);
+        when(mapper.findProblem(newId)).thenReturn(reopenedRow);
+
+        Map<String, String> replayed = service.reopen(ID, "客户二次进线", "reopen-key-01");
+        assertEquals(newId, replayed.get("id"));
+        assertEquals(newTicketNo, replayed.get("ticketNo"));
+        verify(mapper, times(1)).insertProblemV11(anyString(), anyString(), anyString(), anyString(), anyString(),
+            anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), anyString(), anyString(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull(), anyString(),
+            anyString(), anyString(), anyString());
+
+        ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+            () -> service.reopen(ID, "改成了不同的重开原因", "reopen-key-01"));
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatus());
     }
 
     private static Map<String, Object> row(String state, int version, String owner) {

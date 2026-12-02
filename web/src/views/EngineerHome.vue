@@ -64,7 +64,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { displayStatus, orderNumber, slaPresentation } from '../status'
+import { displayStatus, isTerminalState, orderNumber, slaPresentation } from '../status'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -76,7 +76,7 @@ defineEmits(['open', 'accept'])
 const activeFilter = ref('')
 
 const todoItems = computed(() => {
-  const list = props.items.filter(item => !['closed', 'cancelled', 'resolved'].includes(item.state))
+  const list = props.items.filter(item => !isTerminalState(item.state))
   return list.slice().sort((a, b) => {
     const ta = a.slaDueAt ? Date.parse(a.slaDueAt) : -1
     const tb = b.slaDueAt ? Date.parse(b.slaDueAt) : -1

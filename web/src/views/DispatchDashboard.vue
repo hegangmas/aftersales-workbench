@@ -239,8 +239,8 @@ import DispatchKpiGrid from '../components/dispatch/DispatchKpiGrid.vue'
 import DispatchAgentPanel from '../components/dispatch/DispatchAgentPanel.vue'
 import { updateUserDuty } from '../api/workbench'
 import {
-  avatarTone, channelLabel, displayStatus, initial, isUnowned, kindLabel,
-  orderNumber, parseShanghaiEpoch, roleLabel, shanghaiStamp, slaPresentation, stateCount
+  STATUS_FILTER_OPTIONS, avatarTone, channelLabel, displayStatus, initial, isTerminalState, isUnowned, kindLabel,
+  normalizeStatusFilterKey, orderNumber, parseShanghaiEpoch, roleLabel, shanghaiStamp, slaPresentation, stateCount
 } from '../status'
 import { readDebugMode } from '../composables/useDebugMode'
 
@@ -253,7 +253,6 @@ const props = defineProps({
 
 const emit = defineEmits(['open', 'open-board', 'claim', 'force-distribute'])
 
-const TERMINAL_STATES = new Set(['resolved', 'closed', 'cancelled', 'answered', 'referred'])
 const POOL_PAGE_SIZE = 5
 const DUTY_ORDER = ['ready', 'break', 'away']
 const DUTY_LABELS = { ready: '就绪', break: '休息', away: '离岗' }
@@ -301,15 +300,6 @@ const CHANNEL_FILTER_OPTIONS = [
   { value: 'wecom', label: '企微群' },
   { value: 'phone', label: '电话' }
 ]
-const STATUS_FILTER_OPTIONS = [
-  { value: 'pending_assign', label: '待分配' },
-  { value: 'processing', label: '处理中' },
-  { value: 'suspended', label: '挂起' },
-  { value: 'pending_callback', label: '待回传' },
-  { value: 'pending_accept', label: '待验收' },
-  { value: 'closed', label: '已闭环' },
-  { value: 'cancelled', label: '已取消' }
-]
 const PRIORITY_FILTER_OPTIONS = [
   { value: 'high', label: '高优先级' },
   { value: 'normal', label: '中优先级' },
@@ -321,7 +311,7 @@ const todayTotalDisplay = computed(() => (hasSummaryTotal.value ? Number(props.s
 const hasUnclaimedSummary = computed(() => Boolean(props.summary && props.summary.states && props.summary.states.unclaimed !== undefined))
 const unclaimedCountDisplay = computed(() => {
   if (hasUnclaimedSummary.value) return stateCount(props.summary, 'unclaimed')
-  if (props.items.length) return props.items.filter(item => isUnowned(item) && !TERMINAL_STATES.has(item.state)).length
+  if (props.items.length) return props.items.filter(item => isUnowned(item) && !isTerminalState(item.state)).length
   return 0
 })
 const hasSlaData = computed(() => Boolean(props.summary && props.summary.slaOverdueCount !== undefined && props.summary.slaOverdueCount !== null) || props.items.some(item => item && item.slaDueAt))
@@ -329,7 +319,7 @@ const overdueCountDisplay = computed(() => {
   if (props.summary && props.summary.slaOverdueCount !== undefined && props.summary.slaOverdueCount !== null) {
     return Number(props.summary.slaOverdueCount)
   }
-  return props.items.filter(item => item && !TERMINAL_STATES.has(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
+  return props.items.filter(item => item && !isTerminalState(item.state) && Boolean(slaPresentation(item.slaDueAt, item.state, item.acceptedAt)?.overdue)).length
 })
 const processingCount = computed(() => Number(props.summary?.states?.processing || 0))
 const suspendedCount = computed(() => Number(props.summary?.states?.suspended || 0))
@@ -358,20 +348,8 @@ function formatSlaRemaining(item) {
   return { label: pre.text, tone: diffMins <= 60 ? 'soon' : 'normal', overdue: false }
 }
 
-function normalizeStatusFilterKey(row) {
-  const state = row.item?.state || '', sid = row.status?.id || ''
-  if (row.unowned || state === 'pending_assign' || sid === 'unclaimed') return 'pending_assign'
-  if (state === 'processing' || state === 'open' || sid === 'processing' || sid === 'open') return 'processing'
-  if (state === 'suspended' || state === 'waiting' || sid === 'suspended' || sid === 'waiting') return 'suspended'
-  if (state === 'pending_callback' || sid === 'pending_callback' || sid === 'fieldPending' || sid === 'fieldActive') return 'pending_callback'
-  if (state === 'pending_accept' || sid === 'pending_accept' || sid === 'verify') return 'pending_accept'
-  if (state === 'cancelled' || sid === 'cancelled') return 'cancelled'
-  if (TERMINAL_STATES.has(state) || TERMINAL_STATES.has(sid)) return 'closed'
-  return sid || state
-}
-
 const allPoolRows = computed(() => props.items.map(item => {
-  const isTerminal = TERMINAL_STATES.has(item.state)
+  const isTerminal = isTerminalState(item.state)
   return {
     item,
     number: orderNumber(item),

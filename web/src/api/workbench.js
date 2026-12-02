@@ -100,7 +100,6 @@ export const reopenProblemV11 = (id, reason) => request('/v11/problems/' + encod
 export const updateTicketFieldsV11 = (id, form) => request('/v11/problems/' + encodeURIComponent(id) + '/fields', form, requestKey())
 export const forceDistributeV11 = () => request('/v11/problems/force-distribute', {})
 export const fetchMonthlyReport = (days = 6) => request('/reports/monthly?days=' + days)
-export const createProblem = form => request('/problems', form, requestKey())
 export const loadProblem = id => request('/problems/' + encodeURIComponent(id))
 export const addFollowup = (id, note, version) => request('/problems/' + encodeURIComponent(id) + '/followups', { note, expectedVersion: version }, requestKey())
 
@@ -133,7 +132,6 @@ export const finishCallback = (id, form) => request('/problems/' + encodeURIComp
 export const linkFieldOrder = (id, externalNo, version) => request('/problems/' + encodeURIComponent(id) + '/field-orders', { externalNo, expectedVersion: version }, requestKey())
 export const recordFieldResult = (id, form) => request('/problems/' + encodeURIComponent(id) + '/field-orders/result', form, requestKey())
 export const withdrawField = (id, reason, version) => request('/problems/' + encodeURIComponent(id) + '/field-withdrawal', { reason, expectedVersion: version }, requestKey())
-export const claimProblem = (id, version) => request('/problems/' + encodeURIComponent(id) + '/claim', { expectedVersion: version }, requestKey())
 export const handoffProblem = (id, form) => request('/problems/' + encodeURIComponent(id) + '/handoff', form, requestKey())
 export const suspendProblem = (id, form) => request('/problems/' + encodeURIComponent(id) + '/suspend', form, requestKey())
 export const quickCloseProblem = (id, form) => request('/problems/' + encodeURIComponent(id) + '/quick-close', form, requestKey())

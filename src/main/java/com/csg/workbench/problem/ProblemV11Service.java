@@ -94,9 +94,7 @@ public class ProblemV11Service {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先在设备页检索设备，或勾选「设备信息待补」进入待补队列");
         }
         String digest = ProblemService.digest("v11-create", sn, String.valueOf(devicePending), title, description, ch, cat, urg, String.valueOf(faultOccurredAt));
-        if (requestId == null || !requestId.matches("[A-Za-z0-9._:-]{8,64}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请提供幂等键");
-        }
+        requireKey(requestId);
         String existing = mapper.commandProblem(requestId);
         if (existing != null) {
             Map<String, Object> old = mapper.findProblem(existing);
@@ -378,6 +376,21 @@ public class ProblemV11Service {
 
     @Transactional
     public Map<String, String> reopen(String id, String reason, String requestId) {
+        String cleanReason = reason == null ? "" : reason.trim();
+        requireKey(requestId);
+        String digest = ProblemService.digest("v11-reopen", id, cleanReason);
+        String existing = mapper.commandProblem(requestId);
+        if (existing != null) {
+            if (!digest.equals(mapper.commandDigest(requestId))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "重复请求的内容不一致");
+            }
+            Map<String, Object> existingTicket = mapper.findProblem(existing);
+            Map<String, String> out = new LinkedHashMap<String, String>();
+            out.put("id", existing);
+            out.put("ticketNo", existingTicket == null || existingTicket.get("ticketNo") == null
+                ? "" : String.valueOf(existingTicket.get("ticketNo")));
+            return out;
+        }
         Map<String, Object> old = mapper.findProblem(id);
         if (old == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "原工单不存在");
@@ -392,7 +405,7 @@ public class ProblemV11Service {
         String urg = normalizeUrgency(old.get("urgency") == null ? null : String.valueOf(old.get("urgency")));
         mapper.insertProblemV11(newId, ticketNo, "[重开] " + String.valueOf(old.get("title")),
             String.valueOf(old.get("category")), String.valueOf(old.get("channel")),
-            String.valueOf(old.get("description")) + "\n重开原因：" + reason.trim(),
+            String.valueOf(old.get("description")) + "\n重开原因：" + cleanReason,
             ProblemStateMachine.PENDING_ASSIGN, "early",
             old.get("device") == null ? null : String.valueOf(old.get("device")),
             old.get("customerId") == null ? null : String.valueOf(old.get("customerId")),
@@ -402,7 +415,13 @@ public class ProblemV11Service {
             old.get("snapshotJson") == null ? null : String.valueOf(old.get("snapshotJson")), id,
             "second_call", originNo);
         mapper.insertTransition(newId, "new", ProblemStateMachine.PENDING_ASSIGN, actor(), "reopen", "由 " + old.get("ticketNo") + " 重开");
-        mapper.insertActivity(newId, actor(), "reopen", "由已闭环工单重开新单：" + reason.trim());
+        mapper.insertActivity(newId, actor(), "reopen", "由已闭环工单重开新单：" + cleanReason);
+        if (mapper.insertCommandIfAbsent(requestId, digest, newId) != 1) {
+            if (!digest.equals(mapper.commandDigest(requestId))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "重复请求的内容不一致");
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "请重试该请求");
+        }
         Map<String, String> out = new LinkedHashMap<String, String>();
         out.put("id", newId);
         out.put("ticketNo", ticketNo);
@@ -785,9 +804,7 @@ public class ProblemV11Service {
     }
 
     private boolean replay(String requestId, String digest, String problemId) {
-        if (requestId == null || !requestId.matches("[A-Za-z0-9._:-]{8,64}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请提供幂等键");
-        }
+        requireKey(requestId);
         if (mapper.insertCommandIfAbsent(requestId, digest, problemId) == 1) {
             return false;
         }
@@ -795,6 +812,12 @@ public class ProblemV11Service {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "重复请求的内容不一致");
         }
         return true;
+    }
+
+    private static void requireKey(String requestId) {
+        if (requestId == null || !requestId.matches("[A-Za-z0-9._:-]{8,64}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请提供幂等键");
+        }
     }
 
     private static String ownerOf(Map<String, Object> row) {

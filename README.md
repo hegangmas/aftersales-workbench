@@ -9,7 +9,7 @@
 
 ## 技术栈与当前边界
 
-- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V15）
+- **后端**：Java 8 · Spring Boot 2.7.16 · MyBatis-Plus 3.5.3.1 · MySQL 8.0 · Flyway（V1–V16）
 - **前端**：Vue 3 · Element Plus · Vue CLI 5（左侧可折叠分组导航 + 极简顶栏，松果青绿浅色主题）
 - **当前边界**：外部 MES、安装平台、智享乐装与 400 通话当前默认 `simulated` 模拟模式，真实接口后续按客户端边界逐项接入。
 
@@ -42,7 +42,7 @@
 | 后端 | `src/main/java/com/csg/workbench/account/` | `AccountController` / `AccountService` / `AccountBootstrap`（账号、在岗状态、改密与演示初始化） |
 | 后端 | `src/main/java/com/csg/workbench/auth/` | `SecurityConfiguration`、`SessionController`、`Permissions`、`WorkbenchSession`（Session、CSRF 与权限点鉴权） |
 | 后端 | `src/main/java/com/csg/workbench/integration/` | `MesClient`、`InstallClient`、`LezhuangClient`、`CallCenterClient` 抽象与 `Simulated*Client` 实现 |
-| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V15` 迁移基线（`V1`–`V15` 全部受 `scripts/check_migrations.py` SHA-256 不可变守护，后续变更走 `V16+`） |
+| 后端 | `src/main/resources/db/migration/` | Flyway `V1`–`V16` 迁移基线（`V1`–`V16` 全部受 `scripts/check_migrations.py` SHA-256 不可变守护，后续变更走 `V17+`） |
 | 后端 | `src/main/java/com/csg/workbench/callbridge/` | 工作机通话桥接：手机端默认 `127.0.0.1:8000`，坐席端走 `/api/callbridge/*` |
 | 契约 | `contracts/callbridge-protocol.json` | CallBridge 安卓端与 Java 服务端跨端协议单源契约 |
 | 前端 | `web/src/App.vue` + `components/layout/SideNav.vue` + `TopNav.vue` | 左侧可折叠平铺导航 + 极简顶栏（含 8 步工作台、`EngineerHome.vue` 工程师待办首屏） |
@@ -75,7 +75,7 @@
 ## 测试与门禁验证
 
 ```bash
-python3 scripts/check_migrations.py                    # 校验 Flyway V1–V15 基线不可篡改与连续性
+python3 scripts/check_migrations.py                    # 校验 Flyway V1–V16 基线不可篡改与连续性
 mvn test                                               # 后端单测与 ArchUnit 架构门禁
 mvn package -DskipTests                                # 打包后端可运行 JAR
 cd web && npm run lint && npm test && npm run build    # 前端 ESLint、Vitest 单测与生产构建
@@ -92,4 +92,4 @@ python3 scripts/smoke.py                               # 冒烟验收（需 WORK
   java -Xms128m -Xmx384m -jar target/aftersales-workbench-0.1.0-SNAPSHOT.jar
   ```
 - **健康检查**：请求 `http://127.0.0.1:8788/api/health`（或经 Nginx 访问），确认返回 `status=up` 与 `mode=simulated`。
-- **Flyway 升级/回滚铁律**：已部署的 `V1`–`V15` 迁移文件严禁修改或执行 `flyway clean`，新增表结构须走 `V16+` 增量迁移并同步更新 `docs/architecture/flyway-baseline.sha256`；若回滚到不含高版本迁移脚本的旧包，启动前设置 `SPRING_FLYWAY_IGNORE_MISSING_MIGRATIONS=true`，严禁清库。
+- **Flyway 升级/回滚铁律**：已部署的 `V1`–`V16` 迁移文件严禁修改或执行 `flyway clean`，新增表结构须走 `V17+` 增量迁移并同步更新 `docs/architecture/flyway-baseline.sha256`；若回滚到不含高版本迁移脚本的旧包，启动前设置 `SPRING_FLYWAY_IGNORE_MISSING_MIGRATIONS=true`，严禁清库。

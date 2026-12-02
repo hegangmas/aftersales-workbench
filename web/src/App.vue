@@ -16,17 +16,17 @@
       @navigate="showNav" @open-due="openDue"
       @save-duty="saveDutyStatus" @sign-out="signOut"
     />
-    <CallBridgeShell v-if="role !== 'provider' && role !== 'oem'" :role="role" @open-problem="openProblem" />
+    <CallBridgeShell v-if="isInternalRole(effectiveRole)" :role="effectiveRole" @open-problem="openProblem" />
 
     <div class="v12-layout">
       <SideNav
-        :role="viewRole || role" :view="view" :collapsed="sidebarCollapsed"
+        :role="effectiveRole" :view="view" :collapsed="sidebarCollapsed"
         @select="showNav" @open-workbench="openWorkbenchTab"
         @open-admin="showAdmin" @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
       />
 
       <main class="v12-main">
-        <SampleDataBanner v-if="['admin', 'dispatcher', 'quality'].includes(role)" :role="role" @cleared="reloadAfterSampleClear" />
+        <SampleDataBanner v-if="isAdminMenuRole(effectiveRole)" :role="effectiveRole" @cleared="reloadAfterSampleClear" />
         <div v-if="error" ref="errorSummary" tabindex="-1" class="error-banner">
           <el-alert :title="error" type="error" :closable="false" show-icon />
           <button v-if="conflict" class="btn secondary" type="button" @click="refreshAfterConflict">一键刷新工单</button>
@@ -55,17 +55,17 @@
           <WorkbenchLanding
             v-else
             :recent="boardItems"
-            :can-search-device="canSee(viewRole || role, 'device')"
+            :can-search-device="canSee(effectiveRole, 'device')"
             @open="openProblem"
             @search-device="jumpToDevice"
           />
         </template>
 
         <!-- 调度大屏 -->
-        <CallCenterView v-else-if="view === 'calls' && canSee(viewRole || role, 'calls')" @open="openProblem" />
+        <CallCenterView v-else-if="view === 'calls' && canSee(effectiveRole, 'calls')" @open="openProblem" />
 
         <DispatchDashboard
-          v-else-if="view === 'dispatch' && canSee(viewRole || role, 'dispatch')"
+          v-else-if="view === 'dispatch' && canSee(effectiveRole, 'dispatch')"
           :items="boardItems" :summary="summary" :assignees="assignees" :busy="busy"
           @open="openProblem" @open-board="openPoolWithBucket"
           @claim="claimFromDispatch" @force-distribute="runForceDistribute"
@@ -73,7 +73,7 @@
 
         <!-- 统一工单池 / 坐席全量只读查询 -->
         <ProblemBoard
-          v-else-if="view === 'pool' && canSee(viewRole || role, 'pool')"
+          v-else-if="view === 'pool' && canSee(effectiveRole, 'pool')"
           :items="boardItems" :total="boardTotal" :page="boardPage" :page-size="pageSize"
           :has-next="boardHasNext" :busy="busy" :readonly="poolReadonly" :filters="boardFilters"
           :summary="summary" :categories="boardCategories" :assignees="assignees"
@@ -82,9 +82,8 @@
 
         <!-- 我的待办（工程师采用 A3 专属首屏） -->
         <EngineerHome
-          v-else-if="view === 'mine' && (viewRole || role) === 'engineer'"
-          :items="mineItems" :busy="busy"
-          @open="openProblem" @accept="claimRow"
+          v-else-if="view === 'mine' && effectiveRole === 'engineer'"
+          :items="mineItems" :busy="busy" @open="openProblem" @accept="claimRow"
         />
         <QueueList
           v-else-if="view === 'mine'"
@@ -93,7 +92,7 @@
         />
 
         <!-- 到期回访提醒 -->
-        <template v-else-if="view === 'due' && canSee(role, 'due')">
+        <template v-else-if="view === 'due' && canSee(effectiveRole, 'due')">
           <header class="page-head">
             <div>
               <h1>到期回访提醒</h1>
@@ -112,36 +111,25 @@
 
         <!-- 设备档案与建单 -->
         <DeviceLookupView
-          v-else-if="view === 'device' && canSee(role, 'device')"
-          :busy="busy" :initial-query="devicePrefill" :account="account"
-          @open="openProblem" @created="onTicketCreated"
+          v-else-if="view === 'device' && canSee(effectiveRole, 'device')"
+          :busy="busy" :initial-query="devicePrefill" :account="account" @open="openProblem" @created="onTicketCreated"
         />
 
         <!-- 知识库 SOP（严格只读） -->
         <KnowledgeSopView v-else-if="view === 'knowledge'" />
 
         <!-- 管理区 -->
-        <AdminCustomersView
-          v-else-if="view === 'admin-customers' && canSee(role, 'admin-customers')"
-          :customers="customers" @refresh="loadCustomersList"
-        />
-        <AdminSopView v-else-if="view === 'admin-sop' && canSee(role, 'admin-sop')" />
-        <AdminReportsView
-          v-else-if="view === 'admin-reports' && canSee(role, 'admin-reports')"
-          :monthly-report="monthlyReport" @refresh="loadMonthlyReport"
-        />
+        <AdminCustomersView v-else-if="view === 'admin-customers' && canSee(effectiveRole, 'admin-customers')" :customers="customers" @refresh="loadCustomersList" />
+        <AdminSopView v-else-if="view === 'admin-sop' && canSee(effectiveRole, 'admin-sop')" />
+        <AdminReportsView v-else-if="view === 'admin-reports' && canSee(effectiveRole, 'admin-reports')" :monthly-report="monthlyReport" @refresh="loadMonthlyReport" />
         <AccountPanel
-          v-else-if="view === 'admin-accounts' && canSee(role, 'admin-accounts')"
+          v-else-if="view === 'admin-accounts' && canSee(effectiveRole, 'admin-accounts')"
           :accounts="accounts" :busy="busy" :notice="accountNotice"
-          :create-account="addAccount" :reset-password="resetAccountPassword"
-          @toggle="toggleAccount"
+          :create-account="addAccount" :reset-password="resetAccountPassword" @toggle="toggleAccount"
         />
 
         <!-- 安全与改密 -->
-        <PasswordPanel
-          v-else-if="view === 'security'" :busy="busy" :notice="passwordNotice"
-          :change-password="changeOwnPassword"
-        />
+        <PasswordPanel v-else-if="view === 'security'" :busy="busy" :notice="passwordNotice" :change-password="changeOwnPassword" />
 
         <!-- A1：越权访问 URL 提示无权限 -->
         <section v-else class="panel denied-panel">
@@ -152,9 +140,7 @@
       </main>
     </div>
 
-    <footer class="v11-footer">
-      <span>售后中台 · 让充电服务更简单</span>
-    </footer>
+    <footer class="v11-footer"><span>售后中台 · 让充电服务更简单</span></footer>
   </div>
 </template>
 
@@ -172,8 +158,9 @@ import { useAppRoute } from './composables/useAppRoute'
 import { emptyFilters, useBoardQueues } from './composables/useBoardQueues'
 import { useProblemActions } from './composables/useProblemActions'
 import { useProblemDraft } from './composables/useProblemDraft'
-import { canSee, defaultViewForRole } from './nav/menuConfig'
+import { canSee, defaultViewForRole, isAdminMenuRole, isInternalRole } from './nav/menuConfig'
 import { setActiveViewRole, viewRoleChoices } from './nav/viewRole'
+import { isTerminalState, isUnowned } from './status'
 import {
   assignableAccounts, changePassword, createAccount, currentAccount,
   fetchMonthlyReport, listAccounts, listCustomers, loadProblem, login, logout,
@@ -225,31 +212,26 @@ const {
 } = useBoardQueues(pageSize)
 
 function ownerLabel(value) { return !value || value === 'early' ? '无主' : value }
-function unowned(item) { return !item?.owner || item.owner === 'early' }
 function canHandle(current) {
-  if (!current || ['resolved', 'closed', 'cancelled'].includes(current.state)) return false
-  if (['admin', 'dispatcher', 'quality'].includes(account.value?.role)) return true
-  if (unowned(current)) return false
+  if (!current || isTerminalState(current.state)) return false
+  if (isAdminMenuRole(account.value?.role)) return true
+  if (isUnowned(current)) return false
   return account.value?.username === current.owner
 }
 
-const {
-  draft, refreshNote, beginCallback, snapshotDraft, fillFromServer, restoreDraft, resetDraft
-} = useProblemDraft({ canHandle, unowned, account, assignees })
+const { draft, refreshNote, beginCallback, snapshotDraft, fillFromServer, restoreDraft, resetDraft } = useProblemDraft({ canHandle, unowned: isUnowned, account, assignees })
 
 const role = computed(() => account.value?.role)
 const viewRole = ref('')
-watch(role, next => {
-  viewRole.value = next || ''
-  setActiveViewRole('')
-}, { immediate: true })
-const poolReadonly = computed(() => !['admin', 'dispatcher', 'quality'].includes(role.value))
+const effectiveRole = computed(() => viewRole.value || role.value)
+watch(role, next => { viewRole.value = next || ''; setActiveViewRole('') }, { immediate: true })
+const poolReadonly = computed(() => !isAdminMenuRole(effectiveRole.value))
 const dueCount = computed(() => (summary.value ? Number(summary.value.due || 0) : 0))
 const fieldInProgress = computed(() => problem.value?.fieldOrders?.some(item => ['linked', 'in_progress', 'dispatched', 'accepted', 'arrived'].includes(item.state)))
 const nextAction = computed(() => {
   const cur = problem.value
   if (!cur) return ''
-  if (['closed', 'resolved', 'cancelled'].includes(cur.state)) return '终态，不再写入'
+  if (isTerminalState(cur.state)) return '终态，不再写入'
   if (cur.devicePending) return '请先补齐设备 SN'
   if (cur.state === 'pending_accept') return '请核对完工回传与旧件并验收闭环'
   if (cur.state === 'pending_callback') return '等待智享乐装回传'
@@ -258,11 +240,11 @@ const nextAction = computed(() => {
 const canProcess = computed(() => canHandle(problem.value))
 const handlingDenied = computed(() => {
   const cur = problem.value
-  if (!cur || ['resolved', 'closed', 'cancelled'].includes(cur.state) || canHandle(cur)) return ''
-  if (unowned(cur)) return '该工单处于待分配状态，请先点击「承接处理」后再操作。'
+  if (!cur || isTerminalState(cur.state) || canHandle(cur)) return ''
+  if (isUnowned(cur)) return '该工单处于待分配状态，请先点击「承接处理」后再操作。'
   return '当前工单由 ' + ownerLabel(cur.owner) + ' 负责，当前账号无权直接写入。'
 })
-const canHandoff = computed(() => Boolean(problem.value) && !['resolved', 'closed', 'cancelled'].includes(problem.value.state))
+const canHandoff = computed(() => Boolean(problem.value) && !isTerminalState(problem.value.state))
 
 function closeMenus() { topNav.value?.closeMenus() }
 async function loadAccounts() {
@@ -416,32 +398,16 @@ function moreMine() { return run(() => loadMine(true)) }
 
 function addAccount(form) {
   accountNotice.value = ''
-  return run(async () => {
-    await createAccount(form)
-    await loadAccounts()
-    await refreshAssignees()
-    accountNotice.value = '账号已创建，列表已刷新'
-  })
+  return run(async () => { await createAccount(form); await loadAccounts(); await refreshAssignees(); accountNotice.value = '账号已创建，列表已刷新' })
 }
 function toggleAccount(item) {
-  return run(async () => {
-    await setAccountEnabled(item.username, !item.enabled)
-    await loadAccounts()
-    await refreshAssignees()
-  })
+  return run(async () => { await setAccountEnabled(item.username, !item.enabled); await loadAccounts(); await refreshAssignees() })
 }
 function changeOwnPassword(form) {
-  return run(async () => {
-    await changePassword(form)
-    passwordNotice.value = '密码已更新，当前会话保持登录。'
-  })
+  return run(async () => { await changePassword(form); passwordNotice.value = '密码已更新，当前会话保持登录。' })
 }
 function resetAccountPassword(form) {
-  return run(async () => {
-    await resetAccountPasswordApi(form.username, form.password)
-    accountNotice.value = '已重置该账号密码。'
-    await loadAccounts()
-  })
+  return run(async () => { await resetAccountPasswordApi(form.username, form.password); accountNotice.value = '已重置该账号密码。'; await loadAccounts() })
 }
 
 async function run(action, options) {
@@ -467,10 +433,7 @@ async function run(action, options) {
 // B6：详情页每 10 秒静默轮询，仅 updatedAt 或 version 变化时更新
 let detailPollTimer = null
 function stopDetailPoll() {
-  if (detailPollTimer) {
-    window.clearInterval(detailPollTimer)
-    detailPollTimer = null
-  }
+  if (detailPollTimer) { window.clearInterval(detailPollTimer); detailPollTimer = null }
 }
 
 watch([view, () => problem.value?.id], ([curView, curId]) => {
@@ -493,19 +456,10 @@ watch([view, () => problem.value?.id], ([curView, curId]) => {
 onMounted(async () => {
   if (window.innerWidth < 1260) sidebarCollapsed.value = true
   const saved = localStorage.getItem(REMEMBER_KEY)
-  if (saved) {
-    username.value = saved
-    rememberAccount.value = true
-  }
+  if (saved) { username.value = saved; rememberAccount.value = true }
   window.addEventListener('workbench-session-expired', clearAccount)
   window.addEventListener('popstate', handlePopState)
-  try {
-    account.value = await currentAccount()
-  } catch (ignore) {
-    return
-  } finally {
-    authReady.value = true
-  }
+  try { account.value = await currentAccount() } catch (ignore) { return } finally { authReady.value = true }
   if (account.value) await run(prepareWorkspace)
 })
 
