@@ -49,10 +49,13 @@
 | 方法与路径 | 说明 |
 | --- | --- |
 | `GET /api/devices/lookup` / `GET /api/devices/search` | 按桩 SN、手机号或项目编号检索设备与 4 源聚合档案（支持 `failSource=mes\|install\|400\|lezhuang` 模拟单源降级） |
+| `GET /api/devices/recent` | 获取近期高频/最近建档设备列表（支持前端快捷选桩） |
 | `POST /api/devices/profile-field` | 客户 4 项基础字段直改并写 `profile_audit` 审计（仅允许 `customerName`/`contactName`/`customerPhone`/`siteAddress`，需 `action.device-edit` 权限点） |
 | `GET /api/devices/profile-audit` | 查询客户档案修改审计历史（`?customerId=...`） |
 | `POST /api/devices/change-requests` / `GET /api/devices/change-requests` | SN 换绑 / 质保异议轻量申请单落库与历史查询（`rebind_sn` / `warranty_dispute`） |
 | `GET /api/customers` | 查询客户与项目档案列表 |
+| `GET /api/customers/projects` | 查询项目台账列表（仅 `admin` / `dispatcher`，需 `page.customers` 权限点） |
+| `GET /api/admin/customer-sla` | 查询客户类型 SLA 工时配置（`admin` / `dispatcher` / `quality`） |
 | `POST /api/customers` | 新增客户/项目与设备档案（仅 `admin` / `dispatcher`） |
 
 ### 4. 知识库只读 vs 管理写端（`/api/knowledge/sops` vs `/api/admin/sops`）
@@ -62,15 +65,17 @@
 - **只读知识库（`GET /api/knowledge/sops`）**：面向全体已登录角色（含外部角色 `provider` / `oem`），仅返回已发布（`published`）条目，**绝不返回** `gradeThresholds`（A/B/C 判定阈值）与 `autoApprovalRules`（自动审批条件），严禁挂接任何写操作。
 - **管理写端（`GET /api/admin/sops`、`POST /api/admin/sops`、`POST /api/admin/sops/{id}/publish`）**：**唯一写端**，仅限 `ROLE_ADMIN` 或 `ROLE_QUALITY` 访问（否则返回 `403`）；维护草稿并发布后单向同步至知识库只读视图。
 
-### 5. 账号、在岗与会话（`/api/accounts/*`、`/api/session/*`、`/api/health`）
+### 5. 账号、在岗、权限与示例数据（`/api/accounts/*`、`/api/session/*`、`/api/admin/*`、`/api/health`）
 
-实现类：[AccountController.java](../../src/main/java/com/csg/workbench/account/AccountController.java)、[SessionController.java](../../src/main/java/com/csg/workbench/auth/SessionController.java)、[HealthController.java](../../src/main/java/com/csg/workbench/health/HealthController.java)。
+实现类：[AccountController.java](../../src/main/java/com/csg/workbench/account/AccountController.java)、[SessionController.java](../../src/main/java/com/csg/workbench/auth/SessionController.java)、[AdminInsightController.java](../../src/main/java/com/csg/workbench/auth/AdminInsightController.java)、[SampleDataController.java](../../src/main/java/com/csg/workbench/problem/SampleDataController.java)、[HealthController.java](../../src/main/java/com/csg/workbench/health/HealthController.java)。
 
 | 分组 | 方法与路径 | 说明 |
 | --- | --- | --- |
 | 会话与健康检查 | `GET /api/health`、`GET /api/session/csrf`、`POST /api/session/login`、`POST /api/session/logout`、`GET /api/session` | 登录鉴权、CSRF 令牌、当前登录用户、在岗状态与 `permissions` 权限点列表 |
 | 个人与在岗状态 | `GET /api/accounts/assignable`、`POST /api/accounts/duty`、`POST /api/accounts/{username}/duty`、`POST /api/accounts/password` | 可派单账号列表；本人或 `admin` / `dispatcher` 调整在岗状态（`ready` / `break` / `away`）；修改本人密码 |
 | 账号管理（仅管理员） | `GET /api/accounts`、`POST /api/accounts`、`POST /api/accounts/{username}/password`、`POST /api/accounts/{username}/status` | 严格校验 `ROLE_ADMIN`，支持建号、重置密码与启停用 |
+| 权限与审计（仅管理员） | `GET /api/admin/permissions` | 返回角色权限矩阵文档与最近 30 条账号/档案审计记录（需 `page.accounts` 权限点） |
+| 示例数据管理 | `GET /api/admin/sample-data`、`POST /api/admin/sample-data/clear` | 查看示例数据状态（`admin`/`dispatcher`/`quality` 可读）与一键清除示例数据（仅 `admin`） |
 
 ### 6. 月度运营报表（`/api/reports/monthly`）
 
@@ -80,24 +85,24 @@
 | --- | --- |
 | `GET /api/reports/monthly` | 返回 V1.1 月度运营指标（总单量、闭环量、渠道分布、SLA 达标率、换装率、妥协率、待补设备数等；其中漏单率/复测误判率等标记 `*Simulated` 模拟口径） |
 
-### 7. 工作机通话桥接小样（`/api/callbridge/*`，会话鉴权）
+### 7. CallBridge 坐席端与工作机接口（`/api/callbridge/*` 与手机端协议）
 
-实现类：`CallBridgeWorkbenchController`、`CallBridgeSignalService`、`CallBridgeRecordingService`、`CallBridgeBindingService`。适用版本：工作机小样，尚未接通正式建单。
+实现类：[CallBridgeWorkbenchController.java](../../src/main/java/com/csg/workbench/callbridge/CallBridgeWorkbenchController.java)、`CallBridgeSignalService`、`CallBridgeRecordingService`、`CallBridgeBindingService`。详情参见 [工作机通话桥接小样](callbridge-prototype.md)。
 
-安卓工作机仍走 **独立端口**（默认 `8000`，`CALLBRIDGE_PORT`）上的原 CallBridge 路径，不进入本表的 `/api/**` 会话空间：`GET /health`、`WS /ws?deviceId=`、`POST /api/upload`、`GET /dial|answer|hangup`。`deviceId` 是工作机编号，不是充电桩 SN。客户主档仍用工作台 `GET /api/devices/lookup?query=` 的手机号检索，不另建客户主数据。`CALLBRIDGE_API_KEY` 为空时手机端口不校验密钥；配置后要求 `X-API-Key` 或 `apiKey`。
-
-工作台页面只调用下面这些已登录接口。来电弹屏与草稿只发给当前绑定账号。本切片 **不调用** `ProblemV11Service.createV11`，上传或挂断本身不会新建正式工单。
+- **手机侧协议**：安卓工作机走独立端口（默认 `127.0.0.1:8000`，经 Nginx `/callbridge-phone/*` 反代），不进入 `/api/**` 会话空间；受保护路径、请求头鉴权（默认 Fail-Closed `X-API-Key`）、50MB 流式上传、WebSocket 事件与心跳字段以 [contracts/callbridge-protocol.json](../../contracts/callbridge-protocol.json) 为跨端单源契约。`deviceId` 为工作机编号（首次安装生成 `phone_xxxxxx`），不是充电桩 SN；客户主档仍复用 `GET /api/devices/lookup?query=`。
+- **坐席端会话接口**：工作台页面只调用下列已登录接口，来电弹屏与草稿只推给当前绑定账号；仍**不调用** `ProblemV11Service.createV11`，上传或挂断不新建正式工单。
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `GET /api/callbridge/live` | 当前账号的绑定、在线/电量/最近心跳，以及进行中的通话 |
+| `GET /api/callbridge/live` | 当前账号的绑定、在线/电量/最近心跳、`phoneCredentialsRequired` 与进行中通话 |
+| `GET /api/callbridge/app.apk` | 内部员工下载已发布的红米工作机安装包（`provider` / `oem` 返回 403） |
 | `GET /api/callbridge/calls` | 通话中心最近 100 条。`admin` / `dispatcher` 返回全部；其他内部角色只返回本人当前绑定且不早于 `boundAt` 的通话，以及草稿 `account_username` 已归属本人的历史通话。号码保持完整。`provider` / `oem` 返回 403。响应 `scope` 为 `all` 或 `own` |
 | `GET /api/callbridge/events` | 仅推给绑定账号的 `device_update` / `call_event` / `new_record`（SSE）。管理员与调度额外收到不含来电号码的设备状态 |
 | `GET /api/callbridge/drafts` | 当前账号的预建单与最近录音 |
 | `GET /api/callbridge/team` | 团队工作机在线列表，仅 `admin` / `dispatcher`，不含来电号码 |
 | `GET /api/callbridge/recordings/{id}/audio` | 绑定坐席试听，支持 HTTP Range |
-| `POST /api/callbridge/binding` | 把当前账号绑到一个工作机编号；同一账号、同一工作机同时只保留一条有效绑定 |
-| `POST /api/callbridge/binding/unbind` | 解除当前账号的工作机绑定 |
+| `POST /api/callbridge/binding` | 管理员为员工账号绑定工作机编号（`ROLE_ADMIN`）；同一账号、同一工作机同时只保留一条有效绑定 |
+| `POST /api/callbridge/binding/unbind` | 管理员解除工作机绑定（`ROLE_ADMIN`） |
 | `POST /api/callbridge/commands` | 会话内下发 `dial` / `answer` / `hangup`，不把密钥放进查询串 |
 | `POST /api/callbridge/records/{id}/draft` | 坐席手动生成预建单（外呼用）。只写草稿，不建正式工单 |
 

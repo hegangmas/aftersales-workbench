@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Flyway migration integrity (V1..V9 baseline hashes) and version sequence."""
+"""Verify Flyway migration integrity (baseline hashes) and version sequence."""
 
 import hashlib
 import pathlib

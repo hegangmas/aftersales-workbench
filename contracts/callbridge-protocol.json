@@ -1,0 +1,84 @@
+{
+  "version": "1.1",
+  "description": "Single source of truth for CallBridge Android <-> Java phone-port protocol",
+  "auth": {
+    "header": "X-API-Key",
+    "queryFallback": "apiKey",
+    "requireKeyByDefault": true,
+    "unauthenticatedPaths": [
+      "/health"
+    ],
+    "protectedPaths": [
+      "/ws",
+      "/api/upload",
+      "/api/devices",
+      "/api/status",
+      "/dial",
+      "/answer",
+      "/hangup"
+    ]
+  },
+  "endpoints": {
+    "health": "health",
+    "websocket": "ws",
+    "upload": "api/upload"
+  },
+  "wsQueryParams": [
+    "deviceId"
+  ],
+  "upload": {
+    "maxBytes": 52428800,
+    "formFields": [
+      "deviceId",
+      "phone",
+      "callType",
+      "durationSec",
+      "callTimestamp",
+      "fileName",
+      "file"
+    ],
+    "allowedExtensions": [
+      ".mp3",
+      ".m4a",
+      ".amr",
+      ".aac",
+      ".wav",
+      ".ogg",
+      ".3gp",
+      ".flac",
+      ".opus",
+      ".wma",
+      ".m4r",
+      ".bin"
+    ],
+    "callTypes": [
+      "incoming",
+      "outgoing",
+      "missed"
+    ]
+  },
+  "events": {
+    "phoneToServer": [
+      "ping",
+      "heartbeat",
+      "ringing",
+      "offhook",
+      "idle",
+      "dial_ack",
+      "dial_failed",
+      "call_control_result"
+    ],
+    "serverToPhone": [
+      "dial",
+      "answer",
+      "hangup"
+    ],
+    "heartbeatPayloadFields": [
+      "event",
+      "batteryLevel",
+      "isCharging",
+      "pendingUploads",
+      "remoteCallControl"
+    ]
+  }
+}
