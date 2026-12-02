@@ -3,8 +3,8 @@
   <section v-if="!isTerminal" class="panel ws-sticky-actions">
     <div class="ws-action-row">
       <button v-if="canDispatch" type="button" class="btn primary" :disabled="busy || problem.devicePending" @click="toggleTool('dispatch')">派单至智享乐装 · 需补 {{ evidenceGap.length }} 项凭证</button>
-      <button type="button" class="btn soft" :disabled="busy || !canProcess" @click="toggleTool('note')">写跟进</button>
-      <button v-if="canAssignOthers" type="button" class="btn soft" :disabled="busy || (!canProcess && !unowned)" @click="toggleTool('assign')">转派</button>
+      <button type="button" class="btn btn--soft" :disabled="busy || !canProcess" @click="toggleTool('note')">写跟进</button>
+      <button v-if="canAssignOthers" type="button" class="btn btn--soft" :disabled="busy || (!canProcess && !unowned)" @click="toggleTool('assign')">转派</button>
       <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('suspend')">挂起</button>
       <button type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('quick')">快通道结案</button>
       <button v-if="canAssignOthers" type="button" class="btn secondary" :disabled="busy || !canProcess" @click="toggleTool('escalate')">SLA升级/妥协</button>

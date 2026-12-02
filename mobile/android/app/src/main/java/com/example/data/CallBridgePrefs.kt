@@ -5,11 +5,13 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 object CallBridgePrefs {
     private const val PREFS_NAME = "callbridge_enterprise_prefs"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_SERVER_HOST = "server_host"
+    private const val KEY_API_KEY = "api_key"
     private const val KEY_LEGACY_WS_URL = "ws_url"
     private const val KEY_RECORDING_DIR = "recording_dir"
     private const val KEY_SCAN_DELAY_SEC = "post_call_scan_delay_sec"
@@ -55,16 +57,24 @@ object CallBridgePrefs {
         val heartbeatSec = p.getInt(KEY_HEARTBEAT_SEC, CallBridgeConfig.DEFAULT_HEARTBEAT_INTERVAL_SEC)
             .coerceIn(CallBridgeConfig.MIN_HEARTBEAT_SEC, CallBridgeConfig.MAX_HEARTBEAT_SEC)
         val autoStart = p.getBoolean(KEY_AUTO_START_BOOT, CallBridgeConfig.DEFAULT_AUTO_START_ON_BOOT)
+        val deviceId = synchronized(lock) {
+            p.getString(KEY_DEVICE_ID, null) ?: run {
+                val generated = "phone_" + UUID.randomUUID().toString().replace("-", "").take(6)
+                p.edit().putString(KEY_DEVICE_ID, generated).apply()
+                generated
+            }
+        }
+        val apiKey = p.getString(KEY_API_KEY, "") ?: ""
 
         return CallBridgeConfig(
-            deviceId = p.getString(KEY_DEVICE_ID, CallBridgeConfig.DEFAULT_DEVICE_ID)
-                ?: CallBridgeConfig.DEFAULT_DEVICE_ID,
+            deviceId = deviceId,
             serverHost = savedHost,
             recordingDir = p.getString(KEY_RECORDING_DIR, CallBridgeConfig.DEFAULT_RECORDING_DIR)
                 ?: CallBridgeConfig.DEFAULT_RECORDING_DIR,
             postCallScanDelaySec = scanDelay,
             heartbeatIntervalSec = heartbeatSec,
             autoStartOnBoot = autoStart,
+            apiKey = apiKey,
         )
     }
 
@@ -82,6 +92,7 @@ object CallBridgePrefs {
         prefs(context).edit()
             .putString(KEY_DEVICE_ID, clamped.deviceId)
             .putString(KEY_SERVER_HOST, clamped.serverHost)
+            .putString(KEY_API_KEY, clamped.apiKey)
             .putString(KEY_RECORDING_DIR, clamped.recordingDir)
             .putInt(KEY_SCAN_DELAY_SEC, clamped.postCallScanDelaySec)
             .putInt(KEY_HEARTBEAT_SEC, clamped.heartbeatIntervalSec)
@@ -91,7 +102,11 @@ object CallBridgePrefs {
     }
 
     fun resetDefaults(context: Context): CallBridgeConfig {
-        val defaults = CallBridgeConfig()
+        val current = loadConfig(context)
+        val defaults = CallBridgeConfig(
+            deviceId = current.deviceId,
+            apiKey = "",
+        )
         saveConfig(context, defaults)
         return defaults
     }

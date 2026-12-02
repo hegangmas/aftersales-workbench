@@ -8,8 +8,9 @@ import org.springframework.stereotype.Component;
 public class CallBridgeProperties {
     private boolean enabled = true;
     private int port = 8000;
-    private String bindAddress = "0.0.0.0";
+    private String bindAddress = "127.0.0.1";
     private String apiKey = "";
+    private boolean allowAnonymous = false;
     private String advertisedAddress = "";
     private String apkPath = "./data/callbridge-app.apk";
 
@@ -60,6 +61,14 @@ public class CallBridgeProperties {
 
     public void setApiKey(String apiKey) {
         this.apiKey = apiKey;
+    }
+
+    public boolean isAllowAnonymous() {
+        return allowAnonymous;
+    }
+
+    public void setAllowAnonymous(boolean allowAnonymous) {
+        this.allowAnonymous = allowAnonymous;
     }
 
     public String getRecordingsDir() {

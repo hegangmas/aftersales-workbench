@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -40,6 +41,8 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -61,7 +64,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -74,6 +80,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -121,12 +129,14 @@ fun ConfigurationCard(
     healthCheckResult: HealthCheckResult?,
     onDeviceIdChange: (String) -> Unit,
     onServerHostChange: (String) -> Unit,
+    onApiKeyChange: (String) -> Unit,
     onRecordingDirChange: (String) -> Unit,
     onTestConnection: () -> Unit,
     onReconnect: () -> Unit,
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showApiKey by rememberSaveable { mutableStateOf(false) }
     SectionCard(
         modifier = modifier.testTag("configuration_card"),
     ) {
@@ -333,6 +343,31 @@ fun ConfigurationCard(
             )
 
             ConfigTextField(
+                value = config.apiKey,
+                onValueChange = onApiKeyChange,
+                label = "接口密钥（X-API-Key）",
+                placeholder = "公网接入必填，与服务端 CALLBRIDGE_API_KEY 一致",
+                leadingIcon = Icons.Outlined.Key,
+                testTag = "input_api_key",
+                keyboardType = KeyboardType.Password,
+                visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(
+                        onClick = { showApiKey = !showApiKey },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("toggle_api_key_visibility"),
+                    ) {
+                        Icon(
+                            imageVector = if (showApiKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (showApiKey) "隐藏密钥" else "显示密钥",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+            )
+
+            ConfigTextField(
                 value = config.recordingDir,
                 onValueChange = onRecordingDirChange,
                 label = stringResource(R.string.label_recording_dir),
@@ -495,6 +530,8 @@ private fun ConfigTextField(
     keyboardType: KeyboardType,
     placeholder: String? = null,
     imeAction: ImeAction = ImeAction.Next,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -511,6 +548,8 @@ private fun ConfigTextField(
                 modifier = Modifier.size(20.dp),
             )
         },
+        trailingIcon = trailingIcon,
+        visualTransformation = visualTransformation,
         textStyle = MonoCodeStyle.copy(color = MaterialTheme.colorScheme.onSurface),
         singleLine = true,
         keyboardOptions = KeyboardOptions(

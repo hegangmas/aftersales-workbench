@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,6 +18,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -40,6 +43,29 @@ public class CallBridgeRecordingService {
 
     @Transactional
     public IngestResult ingest(String deviceId, String phone, String callType, int durationSec, String fileName, byte[] body, Long callTimestamp) {
+        final byte[] bytes = body == null ? new byte[0] : body;
+        return ingestInternal(deviceId, phone, callType, durationSec, fileName, bytes.length, callTimestamp, new TargetWriter() {
+            @Override
+            public Path write(long recordId, String safeName) {
+                return writeFile(recordId, safeName, bytes);
+            }
+        });
+    }
+
+    @Transactional
+    public IngestResult ingestFile(String deviceId, String phone, String callType, int durationSec, String fileName,
+                                   final Path sourceFile, long fileSize, Long callTimestamp) {
+        long size = Math.max(0L, fileSize);
+        return ingestInternal(deviceId, phone, callType, durationSec, fileName, size, callTimestamp, new TargetWriter() {
+            @Override
+            public Path write(long recordId, String safeName) {
+                return moveOrCopyFile(recordId, safeName, sourceFile);
+            }
+        });
+    }
+
+    private IngestResult ingestInternal(String deviceId, String phone, String callType, int durationSec, String fileName,
+                                        long fileSize, Long callTimestamp, TargetWriter targetWriter) {
         String device = deviceId == null || deviceId.trim().isEmpty() ? "unknown" : deviceId.trim();
         if (!CallBridgePhones.isDeviceId(device)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工作机编号无效");
@@ -47,8 +73,10 @@ public class CallBridgeRecordingService {
         String caller = CallBridgePhones.normalize(phone);
         String type = CallBridgePhones.callType(callType);
         String safeName = CallBridgePhones.safeFileName(fileName);
+        if (!CallBridgePhones.isAllowedAudioFileName(safeName)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不支持的录音文件格式");
+        }
         int duration = Math.max(0, durationSec);
-        byte[] bytes = body == null ? new byte[0] : body;
         LocalDateTime callStartedAt = callTimestamp != null && callTimestamp >= 946684800000L
             && callTimestamp <= System.currentTimeMillis() + 300_000L
             ? LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(callTimestamp), java.time.ZoneId.systemDefault())
@@ -65,7 +93,7 @@ public class CallBridgeRecordingService {
             row.put("durationSec", Integer.valueOf(duration));
             row.put("fileName", safeName);
             row.put("filePath", "");
-            row.put("fileSize", Long.valueOf(bytes.length));
+            row.put("fileSize", Long.valueOf(fileSize));
             row.put("callStartedAt", callStartedAt);
             try {
                 mapper.insertRecord(row);
@@ -80,12 +108,12 @@ public class CallBridgeRecordingService {
         } else {
             recordId = CallBridgeViews.longValue(existing.get("id")).longValue();
         }
-        Path file = writeFile(recordId, safeName, bytes);
+        Path file = targetWriter.write(recordId, safeName);
         Map<String, Object> update = new LinkedHashMap<String, Object>();
         update.put("id", Long.valueOf(recordId));
         update.put("durationSec", Integer.valueOf(duration));
         update.put("filePath", file.toString());
-        update.put("fileSize", Long.valueOf(bytes.length));
+        update.put("fileSize", Long.valueOf(fileSize));
         update.put("callStartedAt", callStartedAt);
         mapper.updateRecordFile(update);
 
@@ -365,7 +393,7 @@ public class CallBridgeRecordingService {
         mapper.lockDevice(deviceId);
     }
 
-    private Path writeFile(long recordId, String safeName, byte[] bytes) {
+    private Path resolveTarget(long recordId, String safeName) {
         try {
             Path root = Paths.get(properties.getRecordingsDir()).toAbsolutePath().normalize();
             Files.createDirectories(root);
@@ -373,11 +401,73 @@ public class CallBridgeRecordingService {
             if (!target.startsWith(root)) {
                 throw new IllegalStateException("recording path escaped");
             }
-            Files.write(target, bytes);
             return target;
         } catch (IOException ex) {
-            throw new IllegalStateException("recording write failed");
+            throw new IllegalStateException("recording write failed", ex);
         }
+    }
+
+    private Path writeFile(long recordId, String safeName, final byte[] bytes) {
+        return writeTargetFile(recordId, safeName, new PathWriter() {
+            @Override
+            public void writeTo(Path target) throws IOException {
+                Files.write(target, bytes);
+            }
+        });
+    }
+
+    private Path moveOrCopyFile(long recordId, String safeName, final Path sourceFile) {
+        if (sourceFile == null || !Files.isRegularFile(sourceFile)) {
+            throw new IllegalStateException("recording source missing");
+        }
+        return writeTargetFile(recordId, safeName, new PathWriter() {
+            @Override
+            public void writeTo(Path target) throws IOException {
+                try {
+                    Files.move(sourceFile, target, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException moveEx) {
+                    Files.copy(sourceFile, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        });
+    }
+
+    private Path writeTargetFile(long recordId, String safeName, PathWriter writer) {
+        Path target = resolveTarget(recordId, safeName);
+        boolean createdNew = !Files.exists(target);
+        if (createdNew) {
+            deleteOnRollback(target);
+        }
+        try {
+            writer.writeTo(target);
+            return target;
+        } catch (IOException ex) {
+            if (createdNew) {
+                try {
+                    Files.deleteIfExists(target);
+                } catch (IOException ignored) {
+                }
+            }
+            throw new IllegalStateException("recording write failed", ex);
+        }
+    }
+
+    private void deleteOnRollback(final Path target) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    try {
+                        Files.deleteIfExists(target);
+                    } catch (IOException ex) {
+                        log.warn("failed to cleanup rolled-back recording file: {}", target.getFileName());
+                    }
+                }
+            }
+        });
     }
 
     private Path storedFile(Map<String, Object> record) {
@@ -600,5 +690,13 @@ public class CallBridgeRecordingService {
         private String chargerSn = "";
         private String address = "";
         private boolean found;
+    }
+
+    private interface TargetWriter {
+        Path write(long recordId, String safeName);
+    }
+
+    private interface PathWriter {
+        void writeTo(Path target) throws IOException;
     }
 }

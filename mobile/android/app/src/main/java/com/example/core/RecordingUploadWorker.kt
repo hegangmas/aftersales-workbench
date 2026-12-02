@@ -89,6 +89,11 @@ class RecordingUploadWorker(
 
             val request = Request.Builder()
                 .url(uploadUrl)
+                .apply {
+                    latestConfig.authHeaderValue()?.let { key ->
+                        header("X-API-Key", key)
+                    }
+                }
                 .post(multipartBody)
                 .build()
 
@@ -104,6 +109,11 @@ class RecordingUploadWorker(
                     val summary = if (bodyPreview.isNotBlank()) " | 响应：$bodyPreview" else ""
                     EventLogStore.upload("上传成功 [HTTP ${response.code}]：$fileName$summary")
                     Result.success()
+                } else if (response.code == 401) {
+                    val err = "鉴权失败 HTTP 401：请核对接口密钥（X-API-Key）"
+                    EventLogStore.error("上传失败（$fileName）：$err")
+                    UploadQueueStore.updateStatus(applicationContext, fileName, UploadStatus.FAILED, err)
+                    Result.failure()
                 } else if (response.code in 500..599) {
                     val err = "服务端异常 HTTP ${response.code}${if (bodyPreview.isNotBlank()) "：$bodyPreview" else ""}"
                     EventLogStore.warn(

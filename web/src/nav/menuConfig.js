@@ -117,6 +117,9 @@ export function guardViewForRole(role, reqView) {
   if (reqView === 'knowledge' || reqView === 'security') {
     return reqView
   }
+  if (reqView === 'detail') {
+    return canSee(role, 'workbench') ? 'detail' : 'denied'
+  }
   if (canSee(role, reqView)) return reqView
   return 'denied'
 }

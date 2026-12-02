@@ -63,6 +63,7 @@ describe('7-role visibility matrix (A1/A2/E1)', () => {
     expect(canSee('engineer', 'dispatch')).toBe(false)
     expect(canSee('engineer', 'pool')).toBe(false)
     expect(canSee('engineer', 'device')).toBe(false)
+    expect(canSee('engineer', 'calls')).toBe(false)
     expect(canSee('engineer', 'ticket-create')).toBe(false)
     expect(canSee('engineer', 'admin')).toBe(false)
   })
@@ -76,6 +77,7 @@ describe('7-role visibility matrix (A1/A2/E1)', () => {
 
       expect(canSee(role, 'workbench')).toBe(false)
       expect(canSee(role, 'device')).toBe(false)
+      expect(canSee(role, 'calls')).toBe(false)
       expect(canSee(role, 'admin')).toBe(false)
       expect(canSee(role, 'dispatch')).toBe(false)
       expect(canSee(role, 'ticket-create')).toBe(false)
@@ -137,5 +139,7 @@ describe('defaultViewForRole & guardViewForRole', () => {
     expect(guardViewForRole('quality', 'admin-sop')).toBe('admin-sop')
     expect(guardViewForRole('admin', 'admin-accounts')).toBe('admin-accounts')
     expect(guardViewForRole('oem', 'knowledge')).toBe('knowledge')
+    expect(guardViewForRole('operator', 'detail')).toBe('detail')
+    expect(guardViewForRole('provider', 'detail')).toBe('denied')
   })
 })

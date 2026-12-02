@@ -471,6 +471,7 @@ private fun CallBridgeDutyScreen(
                                 healthCheckResult = uiState.healthCheckResult,
                                 onDeviceIdChange = viewModel::updateDeviceId,
                                 onServerHostChange = viewModel::updateServerHost,
+                                onApiKeyChange = viewModel::updateApiKey,
                                 onRecordingDirChange = viewModel::updateRecordingDir,
                                 onTestConnection = viewModel::testConnection,
                                 onReconnect = viewModel::reconnectService,

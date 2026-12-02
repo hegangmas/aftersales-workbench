@@ -18,7 +18,7 @@ final class CallBridgeApiKeyValve extends ValveBase {
     public void invoke(Request request, Response response) throws IOException, ServletException {
         String path = pathOf(request.getRequestURI());
         if (protectedPath(path) && !CallBridgeApiKeys.allows(properties.getApiKey(), request.getHeader("X-API-Key"),
-            CallBridgeApiKeys.queryParam(request.getQueryString(), "apiKey"))) {
+            CallBridgeApiKeys.queryParam(request.getQueryString(), "apiKey"), properties.isAllowAnonymous())) {
             response.setStatus(401);
             response.setCharacterEncoding("UTF-8");
             response.setContentType("application/json;charset=UTF-8");

@@ -349,7 +349,11 @@ class CallBridgeService : Service() {
         }
 
         val request = try {
-            Request.Builder().url(fullUrl).build()
+            Request.Builder().url(fullUrl).apply {
+                config.authHeaderValue()?.let { key ->
+                    header("X-API-Key", key)
+                }
+            }.build()
         } catch (iae: IllegalArgumentException) {
             EventLogStore.error("WebSocket 地址格式无效（$fullUrl）：${iae.message}")
             setStatus(ConnectionStatus.DISCONNECTED, 0)
@@ -405,8 +409,12 @@ class CallBridgeService : Service() {
             if (this@CallBridgeService.webSocket !== webSocket) return
             heartbeatJob?.cancel()
             this@CallBridgeService.webSocket = null
-            val httpHint = response?.let { " [HTTP ${it.code}]" }.orEmpty()
-            val failure = "WebSocket 连接失败$httpHint：${t.javaClass.simpleName}"
+            val failure = if (response?.code == 401) {
+                "服务端鉴权失败（HTTP 401），请核对接口密钥（X-API-Key）"
+            } else {
+                val httpHint = response?.let { " [HTTP ${it.code}]" }.orEmpty()
+                "WebSocket 连接失败$httpHint：${t.javaClass.simpleName}"
+            }
             ServiceStateHolder.updateLastDisconnectReason(failure)
             EventLogStore.error(failure)
             if (!isStopping.get()) {

@@ -10,7 +10,9 @@ data class CallBridgeConfig(
     val postCallScanDelaySec: Int = DEFAULT_POST_CALL_SCAN_DELAY_SEC,
     val heartbeatIntervalSec: Int = DEFAULT_HEARTBEAT_INTERVAL_SEC,
     val autoStartOnBoot: Boolean = DEFAULT_AUTO_START_ON_BOOT,
+    val apiKey: String = "",
 ) {
+    fun authHeaderValue(): String? = apiKey.trim().takeIf { it.isNotEmpty() }
     private fun endpoint(path: String): HttpUrl.Builder? {
         val address = serverHost.trim()
         if (address.isEmpty()) return null

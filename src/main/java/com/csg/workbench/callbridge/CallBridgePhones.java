@@ -1,6 +1,19 @@
 package com.csg.workbench.callbridge;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 public final class CallBridgePhones {
+    private static final Set<String> ALLOWED_AUDIO_EXTENSIONS = Collections.unmodifiableSet(
+        new HashSet<String>(Arrays.asList(
+            ".mp3", ".m4a", ".amr", ".aac", ".wav", ".ogg",
+            ".3gp", ".flac", ".opus", ".wma", ".m4r", ".bin"
+        ))
+    );
+
     private CallBridgePhones() {
     }
 
@@ -66,5 +79,21 @@ public final class CallBridgePhones {
             return "recording.bin";
         }
         return cleaned;
+    }
+
+    public static boolean isAllowedAudioFileName(String safeName) {
+        if (safeName == null) {
+            return false;
+        }
+        String trimmed = safeName.trim();
+        if (trimmed.isEmpty() || trimmed.indexOf('/') >= 0 || trimmed.indexOf('\\') >= 0) {
+            return false;
+        }
+        int dot = trimmed.lastIndexOf('.');
+        if (dot < 0) {
+            return false;
+        }
+        String ext = trimmed.substring(dot).toLowerCase(Locale.ROOT);
+        return ALLOWED_AUDIO_EXTENSIONS.contains(ext);
     }
 }

@@ -24,7 +24,7 @@
       <line x1="36" y1="150" x2="630" y2="150" stroke="#D6DEDE" />
       <polyline fill="none" stroke="#0F766E" stroke-width="2" :points="line" />
       <circle v-for="(row, index) in report.trend || []" :key="'p-' + row.day" :cx="point(index).x" :cy="point(index).y" r="4" fill="#0F766E" />
-      <text v-for="(row, index) in report.trend || []" :key="row.day" :x="labelX(index)" y="168" font-size="11" fill="#5F6B6B">{{ row.day }}</text>
+      <text v-for="(row, index) in report.trend || []" :key="row.day" :x="labelX(index)" y="168" font-size="12" fill="#5F6B6B">{{ row.day }}</text>
     </svg>
     <p v-if="!(report.trend || []).length" class="muted">这个区间没有新建工单。</p>
     <p class="muted">近 {{ report.rangeDays || days }} 天</p>

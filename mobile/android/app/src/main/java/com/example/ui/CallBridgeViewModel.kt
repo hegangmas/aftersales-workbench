@@ -100,6 +100,11 @@ class CallBridgeViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun updateApiKey(value: String) {
+        val updated = CallBridgePrefs.configFlow.value.copy(apiKey = value)
+        CallBridgePrefs.saveConfig(appContext, updated)
+    }
+
     fun updateRecordingDir(value: String) {
         val updated = CallBridgePrefs.configFlow.value.copy(recordingDir = value)
         CallBridgePrefs.saveConfig(appContext, updated)

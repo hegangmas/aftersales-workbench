@@ -28,8 +28,9 @@ workbench:
   callbridge:
     enabled: true
     port: ${CALLBRIDGE_PORT:8000}
-    bind-address: ${CALLBRIDGE_BIND:0.0.0.0}
+    bind-address: ${CALLBRIDGE_BIND:127.0.0.1}
     api-key: ${CALLBRIDGE_API_KEY:}
+    allow-anonymous: ${CALLBRIDGE_ALLOW_ANONYMOUS:false}
     apk-path: ${CALLBRIDGE_APK_PATH:./data/callbridge-app.apk}
     advertised-address: ${CALLBRIDGE_ADVERTISED_ADDRESS:}
     recordings-dir: ${CALLBRIDGE_RECORDINGS_DIR:./data/callbridge-recordings}

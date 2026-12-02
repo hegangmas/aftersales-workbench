@@ -45,13 +45,26 @@ class CallBridgeProtocolTest {
 
     @Test
     void emptyApiKeyAllowsAndConfiguredKeyChecksHeaderOrQuery() {
-        assertTrue(CallBridgeApiKeys.allows("", null, null));
-        assertTrue(CallBridgeApiKeys.allows("  ", "nope", null));
+        assertFalse(CallBridgeApiKeys.allows("", null, null));
+        assertFalse(CallBridgeApiKeys.allows("  ", "nope", null));
+        assertTrue(CallBridgeApiKeys.allows("", null, null, true));
+        assertTrue(CallBridgeApiKeys.allows("  ", "nope", null, true));
         assertFalse(CallBridgeApiKeys.allows("secret", "", ""));
         assertFalse(CallBridgeApiKeys.allows("secret", "wrong", "also-wrong"));
         assertTrue(CallBridgeApiKeys.allows("secret", "secret", ""));
         assertTrue(CallBridgeApiKeys.allows("secret", "", "secret"));
+        assertTrue(CallBridgeApiKeys.allows("secret", "secret", "", true));
+        assertFalse(CallBridgeApiKeys.allows("secret", "wrong", "", true));
         assertEquals("secret", CallBridgeApiKeys.queryParam("deviceId=agent_01&apiKey=secret", "apiKey"));
+
+        assertTrue(CallBridgePhones.isAllowedAudioFileName("call.mp3"));
+        assertTrue(CallBridgePhones.isAllowedAudioFileName("voice.m4a"));
+        assertTrue(CallBridgePhones.isAllowedAudioFileName("record.amr"));
+        assertTrue(CallBridgePhones.isAllowedAudioFileName("recording.bin"));
+        assertFalse(CallBridgePhones.isAllowedAudioFileName("index.html"));
+        assertFalse(CallBridgePhones.isAllowedAudioFileName("payload.sh"));
+        assertFalse(CallBridgePhones.isAllowedAudioFileName("malware.exe"));
+        assertFalse(CallBridgePhones.isAllowedAudioFileName("noextension"));
     }
 
     @Test

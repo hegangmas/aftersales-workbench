@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -16,7 +19,8 @@ import javax.servlet.http.Part;
 import org.springframework.web.server.ResponseStatusException;
 
 final class CallBridgePhoneServlet extends HttpServlet {
-    private static final long MAX_BYTES = 50L * 1024L * 1024L;
+    static final long MAX_BYTES = 50L * 1024L * 1024L;
+    private static final int MAX_FIELD_BYTES = 16 * 1024;
     private final CallBridgeSignalService signals;
     private final CallBridgeRecordingService recordings;
     private final CallBridgeCommandService commands;
@@ -75,19 +79,24 @@ final class CallBridgePhoneServlet extends HttpServlet {
             writeError(response, 404, "not found");
             return;
         }
+        Path tempFile = null;
         try {
             Part file = request.getPart("file");
             if (file == null) {
                 writeError(response, 400, "missing file");
                 return;
             }
-            byte[] bytes = readLimited(file.getInputStream());
+            try (InputStream fileStream = file.getInputStream()) {
+                tempFile = writeLimitedToTempFile(fileStream);
+            }
+            long fileSize = Files.size(tempFile);
             String fileName = form(request, "fileName");
             if (fileName.isEmpty()) {
                 fileName = file.getSubmittedFileName() == null ? "" : file.getSubmittedFileName();
             }
-            CallBridgeRecordingService.IngestResult saved = recordings.ingest(form(request, "deviceId"), form(request, "phone"),
-                form(request, "callType"), CallBridgePhones.duration(form(request, "durationSec")), fileName, bytes,
+            CallBridgeRecordingService.IngestResult saved = recordings.ingestFile(form(request, "deviceId"),
+                form(request, "phone"), form(request, "callType"),
+                CallBridgePhones.duration(form(request, "durationSec")), fileName, tempFile, fileSize,
                 CallBridgeViews.longValue(form(request, "callTimestamp")));
             Map<String, Object> body = new LinkedHashMap<String, Object>();
             body.put("ok", Boolean.TRUE);
@@ -100,6 +109,13 @@ final class CallBridgePhoneServlet extends HttpServlet {
             writeError(response, 400, "upload rejected");
         } catch (Exception ex) {
             writeError(response, 500, "upload failed");
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 
@@ -148,22 +164,49 @@ final class CallBridgePhoneServlet extends HttpServlet {
         if (part == null) {
             return "";
         }
-        return new String(readLimited(part.getInputStream()), StandardCharsets.UTF_8);
+        try (InputStream in = part.getInputStream()) {
+            return readSmallField(in);
+        }
     }
 
-    private static byte[] readLimited(InputStream input) throws IOException {
+    static Path writeLimitedToTempFile(InputStream input) throws IOException {
+        Path tempFile = Files.createTempFile("callbridge-upload-", ".tmp");
+        boolean keep = false;
+        try {
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            try (OutputStream out = Files.newOutputStream(tempFile)) {
+                int read;
+                while ((read = input.read(buffer)) >= 0) {
+                    total += read;
+                    if (total > MAX_BYTES) {
+                        throw new IllegalStateException("too large");
+                    }
+                    out.write(buffer, 0, read);
+                }
+            }
+            keep = true;
+            return tempFile;
+        } finally {
+            if (!keep) {
+                Files.deleteIfExists(tempFile);
+            }
+        }
+    }
+
+    private static String readSmallField(InputStream input) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        long total = 0;
+        byte[] buffer = new byte[1024];
+        int total = 0;
         int read;
         while ((read = input.read(buffer)) >= 0) {
             total += read;
-            if (total > MAX_BYTES) {
-                throw new IllegalStateException("too large");
+            if (total > MAX_FIELD_BYTES) {
+                throw new IllegalStateException("field too large");
             }
             out.write(buffer, 0, read);
         }
-        return out.toByteArray();
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private void write(HttpServletResponse response, int status, Map<String, Object> body) throws IOException {

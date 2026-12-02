@@ -64,7 +64,7 @@
             <h3>桩信息</h3>
             <button
               type="button"
-              class="btn soft btn-xs nowrap"
+              class="btn btn--soft btn-xs nowrap"
               :disabled="busy || !problem.device || refreshingDevice"
               @click="refreshDeviceTelemetry"
             >{{ refreshingDevice ? '查询中...' : '⟳ 一键查询' }}</button>
@@ -248,7 +248,7 @@
         <section class="panel">
           <div class="ws-card-hd">
             <h3>最近跟进与流转</h3>
-            <button v-if="canProcess" type="button" class="btn soft btn-xs" @click="activeTool = 'note'">写跟进</button>
+            <button v-if="canProcess" type="button" class="btn btn--soft btn-xs" @click="activeTool = 'note'">写跟进</button>
           </div>
           <ul v-if="followupList.length" class="ws-timeline">
             <li v-for="(act, idx) in followupList" :key="idx">

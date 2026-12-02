@@ -3,8 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - main
-      - 'feat/**'
+      - '**'
   pull_request:
     branches:
       - main
@@ -102,8 +101,8 @@ jobs:
       - name: Run UI redline static scan
         run: |
           set +e
-          grep -rnE 'font-size:[[:space:]]*(9|10|11)px|#0284c7|#3B82C4|#3b82c4|#2563eb|#1d4ed8|#0369a1' \
-            web/src/views/ web/src/components/ web/src/styles/workbench.css
+          grep -rnE 'font-size:[[:space:]]*(9|10|11)px|font-size="(9|10|11)"|#0284c7|#3B82C4|#3b82c4|#2563eb|#1d4ed8|#0369a1' \
+            web/src/
           status=$?
           set -e
           if [ "$status" -eq 0 ]; then

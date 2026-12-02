@@ -91,6 +91,13 @@ public class CallBridgePhoneServer implements ApplicationListener<ApplicationRea
             container.addEndpoint(config);
             this.tomcat = server;
             log.info("CallBridge phone port listening on {}:{}", properties.getBindAddress(), Integer.valueOf(getPort()));
+            if (properties.getApiKey().trim().isEmpty()) {
+                if (properties.isAllowAnonymous()) {
+                    log.warn("CALLBRIDGE_API_KEY is empty and allow-anonymous=true; CallBridge phone endpoints accept unauthenticated requests (unsafe for public exposure)");
+                } else {
+                    log.warn("CALLBRIDGE_API_KEY is empty; protected CallBridge phone endpoints (/ws, /api/upload) will reject requests with 401 until configured");
+                }
+            }
         } catch (RuntimeException ex) {
             throw ex;
         } catch (Exception ex) {

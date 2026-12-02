@@ -11,6 +11,7 @@ const VALID_VIEWS = [
   'dispatch',
   'pool',
   'mine',
+  'detail',
   'device',
   'calls',
   'knowledge',
