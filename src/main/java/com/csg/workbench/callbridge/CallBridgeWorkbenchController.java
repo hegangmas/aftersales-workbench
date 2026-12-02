@@ -58,7 +58,9 @@ public class CallBridgeWorkbenchController {
         Map<String, Object> body = signals.live(auth.getName());
         body.put("connectionAddress", properties.getAdvertisedAddress());
         body.put("apkAvailable", Files.isRegularFile(apkFile()) && Files.isReadable(apkFile()));
-        body.put("phoneCredentialsRequired", !properties.getApiKey().trim().isEmpty());
+        String configuredKey = properties.getApiKey().trim();
+        body.put("phoneCredentialsRequired", !configuredKey.isEmpty());
+        body.put("phoneApiKey", configuredKey);
         return body;
     }
 

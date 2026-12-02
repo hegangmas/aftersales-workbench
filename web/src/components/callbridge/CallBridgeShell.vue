@@ -92,6 +92,7 @@
     :device-id="snapshot.deviceId"
     :apk-available="snapshot.apkAvailable ?? cloudApkAvailable"
     :credentials-required="snapshot.phoneCredentialsRequired"
+    :api-key="snapshot.phoneApiKey || ''"
     @close="guideOpen = false"
   />
 </template>
